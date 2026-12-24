@@ -70,6 +70,17 @@ export function crossesFrame(rect: Rect, frame: Rect, displays: Rect[]): boolean
   );
 }
 
+/** Distance to the tab bar, so that reordering tabs with an unsteady hand doesn't convert them */
+const TAB_BAR_MARGIN = 20;
+
+/** Whether a tab dropped at `point` of the content of its own tab group becomes a Hover Editor: see src/tabDrag.ts */
+export function inConvertZone(point: Point, content: Rect): boolean {
+  const x = (point.left - content.left) / content.width;
+  const y = (point.top - content.top) / content.height;
+  if (!(x >= 0 && x <= 1 && y <= 1) || point.top - content.top < TAB_BAR_MARGIN) return false;
+  return y < 0.35 || (y < 0.67 && x > 0.33 && x < 0.67);
+}
+
 /** Where to put a new window, or null if it should stay near the mouse. */
 export function initialPoint(mode: InitialPosition, size: Size, bounds: Rect, last?: Point | null): Point | null {
   const centerTop = bounds.top + (bounds.height - size.height) / 2;

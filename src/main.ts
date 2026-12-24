@@ -41,12 +41,13 @@ import { patchProperties, syncProperties } from "./properties";
 import { HoverEditorSettings, normalizeSettings } from "./settings/model";
 import { SettingTab } from "./settings/settings";
 import { installStyleSettings, removeStyleSettings } from "./styleSettings";
+import { patchTabDrag } from "./tabDrag";
 import { snapActivePopover, restoreActivePopover, minimizeActivePopover } from "./utils/measure";
 import { captureScroll } from "./viewState";
 import { WindowStore } from "./windowStore";
 import { Scope } from "@interactjs/types";
 import interactStatic from "@nothingislost/interactjs";
-import type { Rect } from "./utils/geometry";
+import type { Point, Rect } from "./utils/geometry";
 import { isA } from "./utils/misc";
 
 class Interactor extends PerWindowComponent {
@@ -106,6 +107,7 @@ export default class HoverEditorPlugin extends Plugin {
     this.tryPatch("graph", () => this.patchUnresolvedGraphNodeHover());
     this.tryPatch("workspace", () => this.patchWorkspace());
     this.tryPatch("quick switcher", () => this.patchQuickSwitcher());
+    this.tryPatch("tab drag", () => this.register(patchTabDrag(this)));
     this.tryPatch("leaf", () => this.patchWorkspaceLeaf());
     this.tryPatch("view menu", () => this.patchItemView());
     this.tryPatch("menu", () => this.patchMenu());
@@ -835,7 +837,8 @@ export default class HoverEditorPlugin extends Plugin {
     this.addPopoverCommand("tile-popovers-vertically", "command.tileVertical", () => HoverEditor.tile("vertical"));
   }
 
-  convertLeafToPopover(oldLeaf: WorkspaceLeaf) {
+  /** `openAt`: position in the page, by default according to the settings */
+  convertLeafToPopover(oldLeaf: WorkspaceLeaf, openAt?: Point) {
     if (!oldLeaf) return;
     oldLeaf.containerEl.removeAttribute("style")  // needed for stacked tabs
     const newLeaf = this.spawnPopover(undefined, () => {
@@ -847,6 +850,8 @@ export default class HoverEditorPlugin extends Plugin {
       this.app.workspace.setActiveLeaf(oldLeaf, {focus: true});
       restoreScroll();
     });
+    const popover = HoverEditor.forLeaf(newLeaf);
+    if (popover) popover.openAt = openAt;
     return newLeaf;
   }
 

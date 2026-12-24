@@ -8,6 +8,7 @@ export const en: Record<keyof typeof ja, string> = {
   "tooltip.pin": "Pin",
   "tooltip.unpin": "Unpin",
   "tooltip.viewHeader": "Toggle view header",
+  "drag.convert": "Convert to Hover Editor",
   "tooltip.minimize": "Minimize/restore",
   "tooltip.toTab": "Convert to new tab (Shift+click to maximize)",
   "tooltip.maximize": "Maximize (Shift+click to convert to new tab)",
@@ -116,6 +117,9 @@ export const en: Record<keyof typeof ja, string> = {
   "settings.initialPosition.right": "Right side of the screen",
   "settings.initialPosition.left": "Left side of the screen",
   "settings.initialPosition.last": "Last position",
+  "settings.dragTabToConvert": "Drag a tab down to convert it",
+  "settings.dragTabToConvert.desc":
+    "Drag a tab down out of the tab bar and drop it where \"Convert to Hover Editor\" is shown. The left, right and bottom still split the pane.",
   "settings.popOutOnDrag": "Drag out of the frame to open a separate window",
   "settings.popOutOnDrag.desc":
     "Dropping a Hover Editor across the edge of the Obsidian window turns it into a separate window at that position. Not if it was snapped by \"Snap to edges\".",

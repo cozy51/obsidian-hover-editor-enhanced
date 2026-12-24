@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cascade, clampRect, crossesFrame, initialPoint, tileRects, toScreen } from "../../src/utils/geometry";
+import { cascade, clampRect, crossesFrame, inConvertZone, initialPoint, tileRects, toScreen } from "../../src/utils/geometry";
 
 const bounds = { left: 40, top: 30, width: 1000, height: 600 };
 
@@ -86,5 +86,23 @@ describe("toScreen", () => {
   it("applies the position of the window and the zoom", () => {
     const rect = { left: 10, top: 20, width: 100, height: 200 };
     expect(toScreen(rect, { left: 5, top: -1000 }, 1.5)).toEqual({ left: 20, top: -970, width: 150, height: 300 });
+  });
+});
+
+describe("inConvertZone", () => {
+  const content = { left: 100, top: 50, width: 1000, height: 600 };
+  const at = (left: number, top: number) => inConvertZone({ left, top }, content);
+  it("covers the area below the tab bar, and the middle", () => {
+    expect(at(120, 100)).toBe(true);
+    expect(at(1090, 200)).toBe(true);
+    expect(at(600, 400)).toBe(true);
+  });
+  it("leaves the tab bar and the areas for splitting to Obsidian", () => {
+    expect(at(600, 30)).toBe(false);
+    expect(at(600, 60)).toBe(false);
+    expect(at(150, 400)).toBe(false);
+    expect(at(1050, 400)).toBe(false);
+    expect(at(600, 600)).toBe(false);
+    expect(at(50, 100)).toBe(false);
   });
 });

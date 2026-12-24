@@ -6,6 +6,7 @@ export const ja = {
   "tooltip.pin": "ピン留め",
   "tooltip.unpin": "ピン留めを解除",
   "tooltip.viewHeader": "ビューヘッダーの表示/非表示",
+  "drag.convert": "Hover Editorに変換",
   "tooltip.minimize": "最小化/元に戻す",
   "tooltip.toTab": "新規タブに変換（Shift＋クリックで最大化）",
   "tooltip.maximize": "最大化（Shift＋クリックで新規タブに変換）",
@@ -115,6 +116,9 @@ export const ja = {
   "settings.initialPosition.right": "画面右側",
   "settings.initialPosition.left": "画面左側",
   "settings.initialPosition.last": "前回の表示位置",
+  "settings.dragTabToConvert": "タブを下へドラッグしてHover Editorに変換",
+  "settings.dragTabToConvert.desc":
+    "タブをタブバーから下へドラッグし、「Hover Editorに変換」と表示された位置で離すと変換します。左右の端と下側では、従来どおり画面を分割します。",
   "settings.popOutOnDrag": "枠の外へドラッグで別ウィンドウにする",
   "settings.popOutOnDrag.desc":
     "Obsidianの枠を越える位置までドラッグして離すと、その位置で独立したウィンドウになります。「画面端にスナップ」でスナップした場合は切り替わりません。",
