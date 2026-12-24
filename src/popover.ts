@@ -23,6 +23,8 @@ import {
   MarkdownView,
   WorkspaceTabs,
   debounce,
+  Notice,
+  setTooltip,
 } from "obsidian";
 
 import HoverEditorPlugin, { genId } from "./main";
@@ -35,6 +37,11 @@ import {
   dragMoveListener,
 } from "./utils/measure";
 import { isA } from "./utils/misc";
+import { applyAppearance } from "./appearance";
+import { t } from "./i18n";
+import { resolveMaximizeAction } from "./settings/model";
+import { cascade, clampRect, initialPoint, Rect, tileRects, TileDirection } from "./utils/geometry";
+import type { SizeKind } from "./windowStore";
 import { app, defer } from "@ophidian/core";
 
 const popovers = new WeakMap<Element, HoverEditor>();
@@ -92,6 +99,23 @@ export class HoverEditor extends nosuper(HoverPopover) {
   containerEl: HTMLElement;
 
   hideNavBarEl: HTMLElement;
+
+  minimizeEl: HTMLElement;
+
+  maximizeEl: HTMLElement;
+
+  closeEl: HTMLElement;
+
+  /** Number of open menus that were opened from within this popover */
+  openMenus = 0;
+
+  /** Set while the leaves of this popover are being turned into tabs */
+  converting = false;
+
+  /** Whether the current drag/resize was started by the user (as opposed to a reflow) */
+  userInteraction = false;
+
+  loading?: Promise<unknown>;
 
   viewHeaderHeight: number;
 
@@ -161,6 +185,27 @@ export class HoverEditor extends nosuper(HoverPopover) {
     return el ? popovers.get(el) : undefined;
   }
 
+  /** The active popover, or else the one used last: commands also work if a menu or the workspace has the focus */
+  static currentPopover() {
+    const { activePopover } = this;
+    if (activePopover && !activePopover.detaching) return activePopover;
+    const candidates = Array.from(layers.get(activeWindow) ?? []).filter(he => !he.detaching && he.hoverEl.isConnected);
+    return candidates.pop() ?? this.popoversForWindow(activeWindow).find(he => !he.detaching);
+  }
+
+  /** Arrange all popovers of the active window */
+  static tile(direction: TileDirection) {
+    const popovers = this.popoversForWindow(activeWindow).filter(he => !he.detaching);
+    if (!popovers.length) return;
+    const rects = tileRects(popovers.length, popovers[0].viewportBounds(), direction);
+    popovers.forEach((popover, i) => {
+      popover.togglePin(true);
+      popover.resetLayout();
+      popover.setRect(rects[i]);
+      popover.requestLeafMeasure();
+    });
+  }
+
   static iteratePopoverLeaves(ws: Workspace, cb: (leaf: WorkspaceLeaf) => boolean | void) {
     for (const popover of this.activePopovers()) {
       if (popover.rootSplit && ws.iterateLeaves(cb, popover.rootSplit)) return true;
@@ -227,6 +272,8 @@ export class HoverEditor extends nosuper(HoverPopover) {
     this.setInitialDimensions();
     const pinEl = (this.pinEl = this.document.defaultView!.createEl("a", "popover-header-icon mod-pin-popover"));
     this.titleEl.prepend(this.pinEl);
+    this.updateControls();
+    applyAppearance(this.hoverEl, this.plugin.settings.appearance);
     pinEl.onclick = () => {
       this.togglePin();
     };
@@ -257,6 +304,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
   }
 
   activate = debounce(() => {
+    if (this.detaching) return; // don't re-register a popover that was closed in the meantime
     const {win} = this.document;
     let layer = layers.get(win);
     layer || layers.set(win, layer = new Set());
@@ -315,6 +363,114 @@ export class HoverEditor extends nosuper(HoverPopover) {
     this.hoverEl.toggleClass("is-pinned", value);
     this.pinEl.toggleClass("is-active", value);
     this.isPinned = value;
+    this.updateControls();
+  }
+
+  /** Update everything on the title bar that depends on the settings, the language or the window state */
+  updateControls() {
+    const { maximizeEl, plugin: { settings } } = this;
+    if (settings.maximizeAction === "tab") {
+      setIcon(maximizeEl, "lucide-app-window");
+      setTooltip(maximizeEl, t("tooltip.toTab"));
+    } else {
+      setIcon(maximizeEl, this.isMaximized ? "minimize" : "maximize");
+      setTooltip(maximizeEl, t(this.isMaximized ? "tooltip.restore" : "tooltip.maximize"));
+    }
+    setTooltip(this.hideNavBarEl, t("tooltip.viewHeader"));
+    setTooltip(this.minimizeEl, t("tooltip.minimize"));
+    setTooltip(this.closeEl, t("tooltip.close"));
+    setTooltip(this.pinEl, t(this.isPinned ? "tooltip.unpin" : "tooltip.pin"));
+  }
+
+  get isMaximized() {
+    return this.hoverEl.hasClass("snap-to-viewport");
+  }
+
+  get isSnapped() {
+    return ["snap-to-viewport", "snap-to-left", "snap-to-right"].some(cls => this.hoverEl.hasClass(cls));
+  }
+
+  /** The original function of the maximize button: fill the window, or go back to the previous size */
+  toggleMaximized() {
+    this.activate();
+    if (this.isMaximized) {
+      restorePopover(this.hoverEl);
+      this.hoverEl.removeClasses(["snap-to-left", "snap-to-right"]);
+    } else {
+      storeDimensions(this.hoverEl);
+      snapToEdge(this.hoverEl, "viewport", calculateOffsets(this.document));
+    }
+    this.updateControls();
+    this.requestLeafMeasure();
+  }
+
+  /** The part of the window that popovers may use */
+  viewportBounds(): Rect {
+    const { top, left } = calculateOffsets(this.document);
+    const { clientWidth, clientHeight } = this.document.documentElement;
+    return { top, left, width: clientWidth - left, height: clientHeight - top };
+  }
+
+  setRect({ left, top, width, height }: Partial<Rect>) {
+    const { style, dataset } = this.hoverEl;
+    if (left !== undefined) style.left = (dataset.x = String(left)) + "px";
+    if (top !== undefined) style.top = (dataset.y = String(top)) + "px";
+    if (width !== undefined) style.width = width + "px";
+    if (height !== undefined) style.height = height + "px";
+  }
+
+  /** Leave the minimized, maximized and snapped states without restoring the previous size */
+  resetLayout() {
+    if (this.hoverEl.hasAttribute("data-restore-height")) this.toggleMinimized();
+    this.hoverEl.removeClasses(["snap-to-left", "snap-to-right", "snap-to-viewport"]);
+    ["width", "height", "pos-left", "pos-top"].forEach(name => this.hoverEl.removeAttribute("data-orig-" + name));
+    this.hoverEl.style.removeProperty("min-height");
+    this.updateControls();
+  }
+
+  keepInViewport() {
+    if (!this.plugin.settings.keepInViewport || this.detaching || this.isSnapped || !this.hoverEl.isConnected) return;
+    const { left, top, width, height } = this.hoverEl.getBoundingClientRect();
+    const rect = clampRect({ left, top, width, height }, this.viewportBounds());
+    if (rect.left !== left || rect.top !== top) this.setRect({ left: rect.left, top: rect.top });
+    if (rect.width < width) this.setRect({ width: rect.width });
+    if (rect.height < height) this.setRect({ height: rect.height });
+  }
+
+  applyInitialPosition() {
+    const { settings, windowStore } = this.plugin;
+    const size = { width: this.hoverEl.offsetWidth, height: this.hoverEl.offsetHeight };
+    const bounds = this.viewportBounds();
+    const point = initialPoint(settings.initialPosition, size, bounds, windowStore.position);
+    if (!point) return;
+    const others = HoverEditor.popoversForWindow(this.document.defaultView!)
+      .filter(he => he !== this && he !== this.oldPopover && !he.detaching)
+      .map(he => he.hoverEl.getBoundingClientRect());
+    this.setRect(cascade(point, size, bounds, others));
+  }
+
+  /** What kind of remembered size applies, if any: images are always sized by their content */
+  get sizeKind(): SizeKind | undefined {
+    if (this.hoverEl.dataset.imgRatio) return undefined;
+    return this.leaves().some(leaf => leaf.view?.getViewType() === "pdf") ? "pdf" : "default";
+  }
+
+  /** Called when the user finished dragging or resizing */
+  saveGeometry(resized: boolean) {
+    if (this.isSnapped || this.detaching) return;
+    const { left, top, width, height } = this.hoverEl.getBoundingClientRect();
+    const minimized = this.hoverEl.hasAttribute("data-restore-height");
+    const kind = resized && !minimized ? this.sizeKind : undefined;
+    this.plugin.windowStore.save({ left, top }, kind, { width, height });
+  }
+
+  onMenuOpen() {
+    this.openMenus++;
+  }
+
+  onMenuClose() {
+    this.openMenus--;
+    this.transition();
   }
 
   getDefaultMode() {
@@ -407,6 +563,8 @@ export class HoverEditor extends nosuper(HoverPopover) {
   setInitialDimensions() {
     this.hoverEl.style.height = this.plugin.settings.initialHeight;
     this.hoverEl.style.width = this.plugin.settings.initialWidth;
+    const size = this.plugin.settings.rememberSize && this.plugin.windowStore.size("default");
+    if (size) this.setRect(size);
   }
 
   adjustHeight(byPx: number) {
@@ -443,28 +601,23 @@ export class HoverEditor extends nosuper(HoverPopover) {
     if (this.plugin.settings.showViewHeader) {
       this.toggleViewHeader(true, true);
     }
-    const minEl = popoverActions.createEl("a", "popover-action mod-minimize");
+    const minEl = (this.minimizeEl = popoverActions.createEl("a", "popover-action mod-minimize"));
     setIcon(minEl, "minus");
     minEl.addEventListener("click", () => {
       restorePopover(this.hoverEl);
       this.toggleMinimized();
+      this.updateControls();
     });
-    const maxEl = popoverActions.createEl("a", "popover-action mod-maximize");
-    setIcon(maxEl, "maximize");
-    maxEl.addEventListener("click", () => {
-      this.activate();
-      if (this.hoverEl.hasClass("snap-to-viewport")) {
-        setIcon(maxEl, "maximize");
-        restorePopover(this.hoverEl);
-        return;
+    const maxEl = (this.maximizeEl = popoverActions.createEl("a", "popover-action mod-maximize"));
+    maxEl.addEventListener("click", event => {
+      if (resolveMaximizeAction(this.plugin.settings.maximizeAction, event.shiftKey) === "tab") {
+        void this.plugin.convertPopoverToTab(this);
+      } else {
+        this.toggleMaximized();
       }
-      setIcon(maxEl, "minimize");
-      const offset = calculateOffsets(this.document);
-      storeDimensions(this.hoverEl);
-      snapToEdge(this.hoverEl, "viewport", offset);
     });
 
-    const closeEl = popoverActions.createEl("a", "popover-action mod-close");
+    const closeEl = (this.closeEl = popoverActions.createEl("a", "popover-action mod-close"));
     setIcon(closeEl, "x");
     closeEl.addEventListener("click", () => {
       this.hide();
@@ -488,13 +641,11 @@ export class HoverEditor extends nosuper(HoverPopover) {
     this.activate();
     this.hoverEl.toggleClass("is-new", true);
 
-    this.document.body.addEventListener(
-      "click",
-      () => {
-        this.hoverEl.toggleClass("is-new", false);
-      },
-      { once: true, capture: true },
-    );
+    const { body } = this.document;
+    const onClick = () => this.hoverEl.toggleClass("is-new", false);
+    body.addEventListener("click", onClick, { once: true, capture: true });
+    // Don't keep a closed popover in memory until the next click
+    this.register(() => body.removeEventListener("click", onClick, true));
 
     this.togglePin(this.isPinned);
 
@@ -675,6 +826,8 @@ export class HoverEditor extends nosuper(HoverPopover) {
       !!(
         this.onTarget ||
         this.onHover ||
+        this.converting ||
+        this.openMenus > 0 ||
         (this.state == PopoverState.Shown && this.isPinned) ||
         this.document.querySelector(`body>.modal-container, body > #he${this.id} ~ .menu, body > #he${this.id} ~ .suggestion-container`)
       )
@@ -778,6 +931,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
           start(event: DragEvent) {
             // only auto pin if the drag with user initiated
             // this avoids a reflow causing an auto pin
+            self.userInteraction = !!event.buttons;
             if (event.buttons) self.togglePin(true);
             if (event.buttons && isA(event.target, HTMLElement)) {
               event.target.addClass("is-dragging");
@@ -787,6 +941,12 @@ export class HoverEditor extends nosuper(HoverPopover) {
           end(event: DragEvent) {
             if (isA(event.target, HTMLElement)) {
               event.target.removeClass("is-dragging");
+            }
+            if (self.userInteraction) {
+              self.userInteraction = false;
+              self.keepInViewport();
+              self.saveGeometry(false);
+              self.updateControls(); // dragging can snap to or release from the edges
             }
             self.requestLeafMeasure();
           },
@@ -813,6 +973,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
             firstMovement = true;
             // only auto pin if the drag with user initiated
             // this avoids a reflow causing an auto pin
+            self.userInteraction = !!event.buttons;
             if (event.buttons) self.togglePin(true);
           },
           move: function (event: ResizeEvent) {
@@ -878,6 +1039,10 @@ export class HoverEditor extends nosuper(HoverPopover) {
             if (event.rect.height > self.headerHeight) {
               event.target.removeAttribute("data-restore-height");
             }
+            if (self.userInteraction) {
+              self.userInteraction = false;
+              self.saveGeometry(true);
+            }
             i.reflow({ name: "drag", axis: "xy" });
           },
         },
@@ -930,12 +1095,14 @@ export class HoverEditor extends nosuper(HoverPopover) {
       this.hoverEl.style.height = parseFloat(this.hoverEl.dataset.imgHeight) + this.titleEl.offsetHeight + "px";
       this.hoverEl.style.width = parseFloat(this.hoverEl.dataset.imgWidth) + "px";
     }
+    this.applyInitialPosition();
     this.registerInteract();
     this.interact?.reflow({
       name: "resize",
       edges: { right: true, bottom: true },
     });
     this.interact?.reflow({ name: "drag", axis: "xy" });
+    this.keepInViewport();
   }
 
   onHide() {
@@ -951,6 +1118,9 @@ export class HoverEditor extends nosuper(HoverPopover) {
     this.detaching = true;
     // Once we reach this point, we're committed to closing
     layers.get(this.document.win)?.delete(this);
+    if (HoverEditor.activePopover === this) HoverEditor.activePopover = undefined;
+    clearTimeout(this.bounce);
+    this.bounce = undefined;
 
     // in case we didn't ever call show()
     this.document.removeEventListener("mousemove", setMouseCoords);
@@ -1056,8 +1226,12 @@ export class HoverEditor extends nosuper(HoverPopover) {
       this.hoverEl.dataset.imgWidth = String(img.naturalWidth);
       this.hoverEl.dataset.imgRatio = String(img.naturalWidth / img.naturalHeight);
     } else if (leafViewType === "pdf") {
-      this.hoverEl.style.height = "800px";
-      this.hoverEl.style.width = "600px";
+      const { settings, windowStore } = this.plugin;
+      this.setRect((settings.rememberSize && windowStore.size("pdf")) || { width: 600, height: 800 });
+      if (this.state === PopoverState.Shown) {
+        this.applyInitialPosition();
+        this.keepInViewport();
+      }
     }
     if (state.state?.mode === "source") this.whenShown(() => {
       // Not sure why this is needed, but without it we get issue #186
@@ -1078,7 +1252,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
       div.appendText(" " + file.name);
     });
     actionListEl.addEventListener("click", () => this.plugin.app.openWithDefaultApp(file.path));
-    actionListEl.setAttribute("aria-label", i18next.t("interface.embed-open-in-default-app-tooltip"));
+    actionListEl.setAttribute("aria-label", t("tooltip.openExternal"));
   }
 
   displayCreateFileAction(linkText: string, sourcePath: string, eState?: EphemeralState) {
@@ -1089,7 +1263,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
       view.actionListEl?.empty();
       const createEl = view.actionListEl?.createEl("button", "empty-state-action");
       if (!createEl) return;
-      createEl.textContent = `${linkText} is not yet created. Click to create.`;
+      createEl.textContent = t("view.createFile", { name: linkText });
       if (this.plugin.settings.autoFocus) {
         setTimeout(() => {
           createEl?.focus();
@@ -1122,11 +1296,18 @@ export class HoverEditor extends nosuper(HoverPopover) {
   }
 
   async openFile(file: TFile, openState?: OpenViewState, useLeaf?: WorkspaceLeaf) {
+    if (useLeaf && !this.leaves().includes(useLeaf)) {
+      // The leaf was moved to the workspace before its "create file" button was clicked
+      await useLeaf.openFile(file, { ...openState, active: true });
+      return useLeaf;
+    }
     if (this.detaching) return;
     const leaf = useLeaf ?? this.attachLeaf();
     this.opening = true;
     try {
-      await leaf.openFile(file, openState);
+      const loading = leaf.openFile(file, openState);
+      this.loading = loading;
+      await loading;
       if (this.plugin.settings.autoFocus && !this.detaching) {
         this.whenShown(() => {
           // Don't set focus so as not to activate the Obsidian window during unfocused mouseover
@@ -1189,6 +1370,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
       }
     } catch (e) {
       console.error(e);
+      new Notice(t("notice.openFailed", { name: file.name }));
     } finally {
       this.opening = false;
       if (this.detaching) this.hide();

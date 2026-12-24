@@ -9,7 +9,9 @@ import {
   MarkdownPreviewRendererStatic,
   MarkdownPreviewView,
   MarkdownView,
+  Command,
   Menu,
+  Notice,
   parseLinktext,
   Platform,
   Plugin,
@@ -30,8 +32,16 @@ import {
 import { onLinkHover } from "./onLinkHover";
 import { PerWindowComponent, use, app } from "@ophidian/core";
 import { HoverEditorParent, HoverEditor, isHoverLeaf, setMouseCoords } from "./popover";
-import { DEFAULT_SETTINGS, HoverEditorSettings, SettingTab } from "./settings/settings";
-import { snapActivePopover, snapDirections, restoreActivePopover, minimizeActivePopover } from "./utils/measure";
+import { applyAppearance } from "./appearance";
+import { isOriginalEnabled, readOriginalSettings, showConflictNotice } from "./conflict";
+import { Language, setLanguage, t, TranslationKey } from "./i18n";
+import { currentLeafIn, parentOf, transferLeaf } from "./leafTransfer";
+import { HoverEditorSettings, normalizeSettings } from "./settings/model";
+import { SettingTab } from "./settings/settings";
+import { installStyleSettings, removeStyleSettings } from "./styleSettings";
+import { snapActivePopover, restoreActivePopover, minimizeActivePopover } from "./utils/measure";
+import { captureScroll } from "./viewState";
+import { WindowStore } from "./windowStore";
 import { Scope } from "@interactjs/types";
 import interactStatic from "@nothingislost/interactjs";
 import { isA } from "./utils/misc";
@@ -72,30 +82,82 @@ export default class HoverEditorPlugin extends Plugin {
 
   settingsTab: SettingTab;
 
+  windowStore = new WindowStore(this.app);
+
+  private commandNames = new Map<Command, TranslationKey>();
+
+  private conflictNotice?: Notice;
+
+  private failedPatches: string[] = [];
+
   async onload() {
+    await this.loadSettings();
+    this.registerSettingsTab();
     this.registerActivePopoverHandler();
     this.registerFileRenameHandler();
     this.registerContextMenuHandler();
     this.registerCommands();
-    this.patchUnresolvedGraphNodeHover();
-    this.patchWorkspace();
-    this.patchQuickSwitcher();
-    this.patchWorkspaceLeaf();
-    this.patchItemView();
-    this.patchMarkdownPreviewRenderer();
-    this.patchMarkdownPreviewView();
 
-    await this.loadSettings();
-    this.registerSettingsTab();
+    // Everything below relies on private API. A patch that doesn't work in the running version of Obsidian must not
+    // take the rest of the plugin down with it.
+    this.tryPatch("graph", () => this.patchUnresolvedGraphNodeHover());
+    this.tryPatch("workspace", () => this.patchWorkspace());
+    this.tryPatch("quick switcher", () => this.patchQuickSwitcher());
+    this.tryPatch("leaf", () => this.patchWorkspaceLeaf());
+    this.tryPatch("view menu", () => this.patchItemView());
+    this.tryPatch("menu", () => this.patchMenu());
+    this.tryPatch("embeds", () => this.patchMarkdownPreviewRenderer());
+    this.tryPatch("preview", () => this.patchMarkdownPreviewView());
+
+    installStyleSettings(document);
+    this.register(() => removeStyleSettings(document));
 
     this.app.workspace.onLayoutReady(() => {
-      this.patchSlidingPanes();
-      this.patchLinkHover();
-      setTimeout(() => {
+      this.tryPatch("sliding panes", () => this.patchSlidingPanes());
+      this.tryPatch("page preview", () => this.patchLinkHover());
+      if (this.failedPatches.length)
+        new Notice(t("notice.partial", { features: this.failedPatches.join(", ") }), 10000);
+      this.checkConflict();
+      this.registerEvent(this.app.workspace.on("layout-change", () => this.checkConflict()));
+      const timer = window.setTimeout(() => {
         // workaround to ensure our plugin shows up properly within Style Settings
         this.app.workspace.trigger("css-change");
       }, 2000);
+      this.register(() => window.clearTimeout(timer));
     });
+  }
+
+  private tryPatch(name: string, patch: () => void) {
+    try {
+      patch();
+    } catch (e) {
+      console.error(`Hover Editor Enhanced: "${name}" integration is unavailable`, e);
+      this.failedPatches.push(name);
+    }
+  }
+
+  /** Warn (once) as soon as the original Hover Editor is enabled alongside this plugin */
+  private checkConflict() {
+    const conflict = isOriginalEnabled(this.app);
+    if (conflict && !this.conflictNotice) {
+      this.conflictNotice = showConflictNotice(this.app);
+    } else if (!conflict && this.conflictNotice) {
+      this.conflictNotice.hide();
+      this.conflictNotice = undefined;
+    }
+  }
+
+  changeLanguage(language: Language) {
+    this.settings.language = language;
+    setLanguage(language);
+    this.commandNames.forEach((key, command) => (command.name = `${this.manifest.name}: ${t(key)}`));
+    this.activePopovers.forEach(popover => popover.updateControls());
+    installStyleSettings(document);
+    this.app.workspace.trigger("css-change");
+  }
+
+  updateAppearance() {
+    this.activePopovers.forEach(popover => applyAppearance(popover.hoverEl, this.settings.appearance));
   }
 
   get activePopovers(): HoverEditor[] {
@@ -184,7 +246,7 @@ export default class HoverEditorPlugin extends Plugin {
           this.setInstructions([
             {
               command: Platform.isMacOS ? "cmd shift p" : "ctrl shift p",
-              purpose: "to open in new popover",
+              purpose: t("switcher.open"),
             },
           ]);
           const openInHoverEditor = (_event: KeyboardEvent) => {
@@ -217,7 +279,7 @@ export default class HoverEditorPlugin extends Plugin {
             menu.addItem(item => {
               item
                 .setIcon("popup-open")
-                .setTitle("Open in Hover Editor")
+                .setTitle(t("menu.open"))
                 .onClick(async () => {
                   const newLeaf = plugin.spawnPopover(), {autoFocus} = plugin.settings;
                   await newLeaf.setViewState({...this.leaf.getViewState(), active: autoFocus}, {focus: autoFocus});
@@ -231,7 +293,7 @@ export default class HoverEditorPlugin extends Plugin {
             menu.addItem(item => {
               item
                 .setIcon("popup-open")
-                .setTitle("Convert to Hover Editor")
+                .setTitle(t("menu.convert"))
                 .onClick(() => {
                   plugin.convertLeafToPopover(this.leaf);
                 })
@@ -241,9 +303,9 @@ export default class HoverEditorPlugin extends Plugin {
             menu.addItem(item => {
               item
                 .setIcon("popup-open")
-                .setTitle("Dock Hover Editor to workspace")
+                .setTitle(t("menu.dock"))
                 .onClick(() => {
-                  plugin.dockPopoverToWorkspace(this.leaf);
+                  void plugin.dockPopoverToWorkspace(this.leaf);
                 })
                 .setSection?.("open");
             });
@@ -264,12 +326,43 @@ export default class HoverEditorPlugin extends Plugin {
             iconEl.draggable = true
             iconEl.addEventListener("dragstart", e => { this.app.workspace.onDragLeaf(e, this.leaf) })
             setIcon(iconEl, this.getIcon())
-            setTooltip(iconEl, "Drag to rearrange")
+            setTooltip(iconEl, t("tooltip.drag"))
           }
           return old.call(this)
         }
       }
     }))
+  }
+
+  /**
+   * Keep a popover open while a menu opened from it is showing. For Obsidian's own menus HoverEditor can tell by
+   * looking at the DOM, but native menus (an Obsidian setting, and the default on some platforms) aren't part of it:
+   * the popover used to close under the menu as soon as the mouse moved onto it.
+   */
+  patchMenu() {
+    const owners = new WeakMap<Menu, HoverEditor>();
+    this.register(
+      around(Menu.prototype, {
+        showAtPosition(old) {
+          return function (...args) {
+            const popover = this.items?.length ? HoverEditor.activePopovers().find(he => he.onHover) : undefined;
+            if (popover && !owners.has(this)) {
+              owners.set(this, popover);
+              popover.onMenuOpen();
+            }
+            return old.apply(this, args);
+          };
+        },
+        hide(old) {
+          return function (...args) {
+            const popover = owners.get(this);
+            owners.delete(this);
+            popover?.onMenuClose();
+            return old.apply(this, args);
+          };
+        },
+      }),
+    );
   }
 
   patchMarkdownPreviewView() {
@@ -477,7 +570,7 @@ export default class HoverEditorPlugin extends Plugin {
           menu.addItem(item => {
             item
               .setIcon("popup-open")
-              .setTitle("Open in Hover Editor")
+              .setTitle(t("menu.open"))
               .onClick(() => {
                 const newLeaf = this.spawnPopover();
                 newLeaf.openFile(file);
@@ -514,7 +607,7 @@ export default class HoverEditorPlugin extends Plugin {
   }
 
   registerFileRenameHandler() {
-    this.app.vault.on("rename", (file, oldPath) => {
+    this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
       HoverEditor.iteratePopoverLeaves(this.app.workspace, leaf => {
         if (file === leaf?.view?.file && file instanceof TFile) {
           const hoverEditor = HoverEditor.forLeaf(leaf);
@@ -529,13 +622,14 @@ export default class HoverEditorPlugin extends Plugin {
           }
         }
       });
-    });
+    }));
   }
 
   debouncedPopoverReflow = debounce(
     () => {
       HoverEditor.activePopovers().forEach(popover => {
         popover.interact?.reflow({ name: "drag", axis: "xy" });
+        popover.keepInViewport();
       });
     },
     100,
@@ -581,38 +675,68 @@ export default class HoverEditorPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.conflictNotice?.hide();
     HoverEditor.activePopovers().forEach(popover => popover.hide());
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    let data: unknown = await this.loadData();
+    if (!data) {
+      // First run: take over the settings of the original plugin, if there are any
+      data = await readOriginalSettings(this.app);
+      this.settings = normalizeSettings(data);
+      setLanguage(this.settings.language);
+      if (data) {
+        await this.saveSettings();
+        new Notice(t("notice.imported"));
+      }
+      return;
+    }
+    this.settings = normalizeSettings(data);
+    setLanguage(this.settings.language);
   }
 
-  saveSettings() {
-    this.saveData(this.settings);
+  /** Called by Obsidian when data.json was changed by e.g. a sync */
+  async onExternalSettingsChange() {
+    this.settings = normalizeSettings(await this.loadData());
+    this.changeLanguage(this.settings.language);
+    this.updateAppearance();
+  }
+
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+
+  /** addCommand(), but remembering the translation key so that the name can follow the language setting */
+  private addTranslatedCommand(id: string, name: TranslationKey, command: Omit<Command, "id" | "name">) {
+    this.commandNames.set(this.addCommand({ id, name: t(name), ...command }), name);
+  }
+
+  private addPopoverCommand(id: string, name: TranslationKey, action: (popover: HoverEditor) => unknown) {
+    this.addTranslatedCommand(id, name, {
+      checkCallback: checking => {
+        const popover = HoverEditor.currentPopover();
+        if (popover && !checking) action(popover);
+        return !!popover;
+      },
+    });
   }
 
   registerCommands() {
-    this.addCommand({
-      id: "bounce-popovers",
-      name: "Toggle bouncing popovers",
+    this.addTranslatedCommand("bounce-popovers", "command.bounce", {
       callback: () => {
         this.activePopovers.forEach(popover => {
           popover.toggleBounce();
         });
       },
     });
-    this.addCommand({
-      id: "open-new-popover",
-      name: "Open new Hover Editor",
+    this.addTranslatedCommand("open-new-popover", "command.openNew", {
       callback: () => {
         // Focus the leaf after it's shown
         const newLeaf = this.spawnPopover(undefined, () => this.app.workspace.setActiveLeaf(newLeaf, false, true));
       },
     });
-    this.addCommand({
-      id: "open-link-in-new-popover",
-      name: "Open link under cursor in new Hover Editor",
+    this.addTranslatedCommand("open-link-in-new-popover", "command.openLink", {
       checkCallback: (checking: boolean) => {
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
         if (activeView) {
@@ -630,9 +754,7 @@ export default class HoverEditorPlugin extends Plugin {
         return false;
       },
     });
-    this.addCommand({
-      id: "open-current-file-in-new-popover",
-      name: "Open current file in new Hover Editor",
+    this.addTranslatedCommand("open-current-file-in-new-popover", "command.openCurrent", {
       checkCallback: (checking: boolean) => {
         const activeFile = this.app.workspace.activeEditor?.file ?? this.app.workspace.getActiveFile();
         if (activeFile) {
@@ -645,9 +767,7 @@ export default class HoverEditorPlugin extends Plugin {
         return false;
       },
     });
-    this.addCommand({
-      id: "convert-active-pane-to-popover",
-      name: "Convert active pane to Hover Editor",
+    this.addTranslatedCommand("convert-active-pane-to-popover", "command.convert", {
       checkCallback: (checking: boolean) => {
         const { activeLeaf } = this.app.workspace;
         if (activeLeaf) {
@@ -659,70 +779,118 @@ export default class HoverEditorPlugin extends Plugin {
         return false;
       },
     });
-    this.addCommand({
-      id: "dock-active-popover-to-workspace",
-      name: "Dock active Hover Editor to workspace",
+    this.addTranslatedCommand("dock-active-popover-to-workspace", "command.dock", {
       checkCallback: (checking: boolean) => {
         const { activeLeaf } = this.app.workspace;
         if (activeLeaf && HoverEditor.forLeaf(activeLeaf)) {
           if (!checking) {
-            this.dockPopoverToWorkspace(activeLeaf);
+            void this.dockPopoverToWorkspace(activeLeaf);
           }
           return true;
         }
         return false;
       },
     });
-    this.addCommand({
-      id: `restore-active-popover`,
-      name: `Restore active Hover Editor`,
+    this.addTranslatedCommand("restore-active-popover", "command.restore", {
       checkCallback: (checking: boolean) => {
         return restoreActivePopover(checking);
       },
     });
-    this.addCommand({
-      id: `minimize-active-popover`,
-      name: `Minimize active Hover Editor`,
+    this.addTranslatedCommand("minimize-active-popover", "command.minimize", {
       checkCallback: (checking: boolean) => {
         return minimizeActivePopover(checking);
       },
     });
-    snapDirections.forEach(direction => {
-      this.addCommand({
-        id: `snap-active-popover-to-${direction}`,
-        name: `Snap active Hover Editor to ${direction}`,
+    const snapCommands = { left: "command.snapLeft", right: "command.snapRight", viewport: "command.snapViewport" } as const;
+    (Object.keys(snapCommands) as (keyof typeof snapCommands)[]).forEach(direction => {
+      this.addTranslatedCommand(`snap-active-popover-to-${direction}`, snapCommands[direction], {
         checkCallback: (checking: boolean) => {
           return snapActivePopover(direction, checking);
         },
       });
     });
+    this.addPopoverCommand("convert-active-popover-to-tab", "command.toTab", he => this.convertPopoverToTab(he));
+    this.addPopoverCommand("toggle-maximize-active-popover", "command.toggleMaximize", he => he.toggleMaximized());
+    this.addPopoverCommand("close-all-popovers", "command.closeAll", () =>
+      this.activePopovers.forEach(popover => popover.hide()),
+    );
+    this.addPopoverCommand("tile-popovers-horizontally", "command.tileHorizontal", () => HoverEditor.tile("horizontal"));
+    this.addPopoverCommand("tile-popovers-vertically", "command.tileVertical", () => HoverEditor.tile("vertical"));
   }
 
   convertLeafToPopover(oldLeaf: WorkspaceLeaf) {
     if (!oldLeaf) return;
     oldLeaf.containerEl.removeAttribute("style")  // needed for stacked tabs
     const newLeaf = this.spawnPopover(undefined, () => {
-      const { parentSplit: newParentSplit } = newLeaf;
-      const { parentSplit: oldParentSplit } = oldLeaf;
-      oldParentSplit.removeChild(oldLeaf);
-      newParentSplit.replaceChild(0, oldLeaf, true);
+      const restoreScroll = captureScroll(oldLeaf);
+      const newParent = parentOf(newLeaf)!;
+      parentOf(oldLeaf)!.removeChild(oldLeaf);
+      newParent.replaceChild(0, oldLeaf, true);
       this.app.workspace.setActiveLeaf(oldLeaf, {focus: true});
+      restoreScroll();
     });
     return newLeaf;
   }
 
-  dockPopoverToWorkspace(oldLeaf: WorkspaceLeaf) {
-    if (!oldLeaf) return;
-    oldLeaf.parentSplit.removeChild(oldLeaf);
-    const {rootSplit} = this.app.workspace;
-    // Add to first pane/tab group
-    this.app.workspace.iterateLeaves(rootSplit, leaf => {
-      leaf.parentSplit.insertChild(-1, oldLeaf)
-      return true
-    })
-    this.app.workspace.activeLeaf = null;  // Force re-activation
-    this.app.workspace.setActiveLeaf(oldLeaf, {focus: true});
-    return oldLeaf;
+  /**
+   * Turn a Hover Editor into regular tab(s) of the current tab group and close it.
+   *
+   * The views themselves are moved, so their mode, cursor, undo history and unsaved changes stay as they are. The
+   * popover is only closed after all of that succeeded. Doesn't depend on the view header or its menu in any way.
+   */
+  async convertPopoverToTab(popover: HoverEditor): Promise<boolean> {
+    if (popover.converting || popover.detaching) return false;
+    popover.converting = true; // also keeps the popover from closing while we wait
+    try {
+      await popover.loading?.catch(() => {}); // reported by HoverEditor.openFile()
+      const leaves = popover.leaves();
+      if (popover.detaching || !leaves.length) return false;
+      const { activeLeaf } = this.app.workspace;
+      const main = activeLeaf && leaves.includes(activeLeaf) ? activeLeaf : leaves[0];
+      await this.moveToTabs(popover, leaves, main);
+      popover.hide();
+      return true;
+    } catch (e) {
+      this.reportConversionError(e);
+      return false;
+    } finally {
+      popover.converting = false;
+    }
+  }
+
+  /** Move a single leaf of a Hover Editor. The popover closes by itself if that was the last one. */
+  async dockPopoverToWorkspace(oldLeaf: WorkspaceLeaf) {
+    const popover = oldLeaf && HoverEditor.forLeaf(oldLeaf);
+    if (!popover) return;
+    if (popover.leaves().length <= 1) {
+      await this.convertPopoverToTab(popover);
+      return;
+    }
+    try {
+      const newLeaf = await this.moveToTabs(popover, [oldLeaf], oldLeaf);
+      if (newLeaf !== oldLeaf) oldLeaf.detach();
+    } catch (e) {
+      this.reportConversionError(e);
+    }
+  }
+
+  private async moveToTabs(popover: HoverEditor, leaves: WorkspaceLeaf[], main: WorkspaceLeaf) {
+    const { workspace } = this.app;
+    const container = HoverEditor.containerForDocument(popover.document);
+    let after = currentLeafIn(workspace, container, leaf => !!HoverEditor.forLeaf(leaf));
+    let result = main;
+    for (const leaf of leaves) {
+      after = await transferLeaf(workspace, leaf, { after, home: popover.rootSplit });
+      if (leaf === main) result = after;
+    }
+    workspace.activeLeaf = null; // Force re-activation
+    workspace.setActiveLeaf(result, { focus: true });
+    return result;
+  }
+
+  private reportConversionError(e: unknown) {
+    console.error("Hover Editor Enhanced: could not convert to a tab", e);
+    new Notice(t("notice.convertFailed"));
   }
 
   spawnPopover(initiatingEl?: HTMLElement, onShowCallback?: () => unknown): WorkspaceLeaf {

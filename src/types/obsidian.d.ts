@@ -63,6 +63,8 @@ declare module "obsidian" {
     dom: { appContainerEl: HTMLElement };
     viewRegistry: ViewRegistry;
     openWithDefaultApp(path: string): void;
+    loadLocalStorage(key: string): unknown; // public since 1.8.7
+    saveLocalStorage(key: string, data: unknown): void;
   }
   interface ViewRegistry {
     typeByExtension: Record<string, string>; // file extensions to view types

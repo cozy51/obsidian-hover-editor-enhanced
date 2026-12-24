@@ -1,23 +1,46 @@
-name: Build obsidian plugin
+name: Release
 
+# Push a tag that equals the version in manifest.json (e.g. 1.0.0, without a "v") to publish a release
 on:
   push:
-    # Sequence of patterns matched against refs/tags
     tags:
-      - "*" # Push events to matching any tag format, i.e. 1.0, 20.15.10
+      - "[0-9]*"
 
-permissions:  # needed for attestations, upload, etc.
+permissions: # contents: create the release; the others: build provenance
   contents: write
   id-token: write
   attestations: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v6
-      - uses: ophidian-lib/build@v2
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version: "packageManager" in package.json
+      - uses: actions/setup-node@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          release-notes: ${{ github.event.commits[0].message }}
+          node-version: 20
+          cache: pnpm
+      - name: Check that the tag matches the version
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json ($version)"
+            exit 1
+          fi
+          node -e "if (!(process.argv[1] in require('./versions.json'))) throw new Error('add the version to versions.json')" "$version"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/main.js
+            dist/manifest.json
+            dist/styles.css
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/main.js dist/manifest.json dist/styles.css
+          --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
