@@ -4,6 +4,7 @@ export const en: Record<keyof typeof ja, string> = {
   // menus and tooltips
   "menu.open": "Open in Hover Editor",
   "menu.convert": "Convert to Hover Editor",
+  "menu.merge": "Merge Hover Editor (back to its tab)",
   "menu.dock": "Dock Hover Editor to workspace",
   "tooltip.pin": "Pin",
   "tooltip.unpin": "Unpin",
@@ -32,6 +33,7 @@ export const en: Record<keyof typeof ja, string> = {
   "command.convert": "Convert active pane to Hover Editor",
   "command.dock": "Dock active Hover Editor to workspace",
   "command.restore": "Restore active Hover Editor",
+  "command.merge": "Merge tab of separate window (back to its tab)",
   "command.toWindow": "Convert active Hover Editor to a separate window",
   "command.minimize": "Minimize active Hover Editor",
   "command.snapLeft": "Snap active Hover Editor to left",

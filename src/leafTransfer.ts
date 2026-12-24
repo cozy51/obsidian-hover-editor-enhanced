@@ -8,7 +8,7 @@
 import { Workspace, WorkspaceItem, WorkspaceLeaf, WorkspaceParent } from "obsidian";
 import { captureScroll } from "./viewState";
 
-type Parent = WorkspaceParent & { children?: WorkspaceItem[] };
+export type Parent = WorkspaceParent & { children?: WorkspaceItem[] };
 
 /** `parent` in current versions of Obsidian, `parentSplit` in older ones */
 export function parentOf(item: WorkspaceItem): Parent | null {
@@ -45,6 +45,8 @@ export function currentLeafIn(
 export interface TransferOptions {
   /** A leaf in the destination tab group; the new tab is inserted right after it */
   after: WorkspaceLeaf | null;
+  /** Insert it at this position of the group of `after` instead */
+  index?: number;
   /** Where to put the leaf back if the move fails halfway */
   home: WorkspaceParent;
 }
@@ -56,7 +58,7 @@ export interface TransferOptions {
 export async function transferLeaf(
   workspace: Workspace,
   leaf: WorkspaceLeaf,
-  { after, home }: TransferOptions,
+  { after, index, home }: TransferOptions,
 ): Promise<WorkspaceLeaf> {
   const source = parentOf(leaf);
   const group = after && parentOf(after);
@@ -65,7 +67,7 @@ export async function transferLeaf(
   const restoreScroll = captureScroll(leaf);
   try {
     source.removeChild(leaf);
-    group.insertChild(group.children.indexOf(after) + 1, leaf);
+    group.insertChild(index ?? group.children.indexOf(after) + 1, leaf);
     if (parentOf(leaf) !== group || !group.children.includes(leaf))
       throw new Error("leaf was not added to the tab group");
   } catch (e) {

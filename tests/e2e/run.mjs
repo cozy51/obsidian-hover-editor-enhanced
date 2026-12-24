@@ -798,6 +798,76 @@ await test("dragging tabs: splitting and reordering still work, and it can be tu
   await setting({ dragTabToConvert: true });
 });
 
+/** Use the item of the context menu of the first tab in the separate window */
+const mergeByMenu = async () => {
+  const popout = page.context().pages().find(p => p !== page && !p.isClosed());
+  await popout.locator(".mod-root .workspace-tab-header").first().click({ button: "right" });
+  // Not a mouse click: the window is so small that the menu has to be scrolled, and it closes during the click
+  await popout.locator(".menu-item", { hasText: "Hover Editorを統合" }).evaluate(el => void setTimeout(() => el.click(), 50));
+  await wait(1000);
+};
+
+await test("merging a separate window puts the tab back where it was", async () => {
+  await openTab("Long.md");
+  await page.evaluate(() => window.testView.editor.setCursor({ line: 4, ch: 2 }));
+  await openTab("Table.base");
+  assert.deepEqual(await tabs(), ["Home.md", "Long.md", "*Table.base"]);
+  // tab -> Hover Editor -> separate window
+  await dragTab("Long", 0.4, 0.15);
+  await command("convert-active-popover-to-window");
+  await wait(1200);
+  assert.deepEqual((await windows()).map(w => w.files), [["Long.md"]]);
+  assert.deepEqual((await tabs()).filter(t => !t.includes("Long")), ["Home.md", "Table.base"]);
+  await mergeByMenu();
+  assert.deepEqual(await tabs(), ["Home.md", "*Long.md", "Table.base"]);
+  assert.equal((await windows()).length, 0, "the window is closed");
+  assert.equal(await page.evaluate(() => app.workspace.activeLeaf.view.editor.getCursor().line), 4);
+  await page.locator(".mod-root .workspace-tab-header.is-active").first().click({ button: "right" });
+  const items = await page.locator(".menu .menu-item-title").allInnerTexts();
+  await page.keyboard.press("Escape");
+  assert.ok(items.includes("Hover Editorに変換") && !items.some(i => i.includes("統合")), "only in separate windows");
+});
+
+await test("merging: the first and only tab, the command, and windows opened by Obsidian", async () => {
+  await dragTab("Home", 0.4, 0.15);
+  await command("convert-active-popover-to-window");
+  await wait(1200);
+  assert.equal(await command("merge-separate-window-tab"), true);
+  await wait(800);
+  assert.deepEqual(await tabs(), ["*Home.md"], "without the empty tab that replaced it");
+  await openTab("Long.md");
+  await page.evaluate(() => {
+    let home;
+    app.workspace.iterateRootLeaves(l => void (l.view.file?.path === "Home.md" && (home = l)));
+    app.workspace.moveLeafToPopout(home);
+  });
+  await wait(1200);
+  await mergeByMenu();
+  assert.deepEqual(await tabs(), ["*Home.md", "Long.md"]);
+});
+
+await test("merging: next to the current tab if there is no original one", async () => {
+  await openTab("Table.base");
+  await openTab("Board.canvas");
+  // from a tab group that doesn't exist any more
+  await page.evaluate(async () => {
+    const leaf = app.workspace.createLeafBySplit(app.workspace.activeLeaf);
+    await leaf.openFile(app.vault.getAbstractFileByPath("Pic.png"));
+    app.workspace.moveLeafToPopout(leaf);
+    await sleep(1000);
+  });
+  assert.equal(await groups(), 1, "the other group is gone");
+  await mergeByMenu();
+  assert.deepEqual(await tabs(), ["Home.md", "Table.base", "Board.canvas", "*Pic.png"]);
+  // never was a tab
+  await open("Long.md");
+  await command("convert-active-popover-to-window");
+  await wait(1200);
+  await mergeByMenu();
+  assert.deepEqual(await tabs(), ["Home.md", "Table.base", "Board.canvas", "Pic.png", "*Long.md"]);
+  assert.equal((await windows()).length, 0);
+});
+
 /** Shown state of the properties of a view: collapsed, expanded or hidden */
 const properties = (view = "window.testView") =>
   page.evaluate(view => {
