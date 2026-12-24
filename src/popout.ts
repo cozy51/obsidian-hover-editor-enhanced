@@ -7,7 +7,7 @@
  */
 import { Workspace, WorkspaceLeaf, WorkspaceWindowInitData } from "obsidian";
 import { captureScroll } from "./viewState";
-import { Rect, toScreen } from "./utils/geometry";
+import { Point, Rect, toScreen } from "./utils/geometry";
 
 interface Bounds {
   x: number;
@@ -26,13 +26,10 @@ type DesktopWindow = Window & {
   electron?: {
     webFrame?: { getZoomFactor(): number };
     remote?: {
-      screen?: { getAllDisplays(): { workArea: Bounds }[] };
       BrowserWindow?: { fromId(id: number): ElectronWindow | null };
     };
   };
 };
-
-const toRect = ({ x, y, width, height }: Bounds): Rect => ({ left: x, top: y, width, height });
 
 function attempt<T>(get: () => T | undefined): T | undefined {
   try {
@@ -44,22 +41,15 @@ function attempt<T>(get: () => T | undefined): T | undefined {
 }
 
 /** Position of the page of a window on the screen */
-export function frameOnScreen(window: Window): Rect {
+function frameOnScreen(window: Window): Point {
   const win = window as DesktopWindow;
   const bounds = attempt(() => win.electronWindow?.getContentBounds());
-  if (bounds) return toRect(bounds);
-  return { left: win.screenX, top: win.screenY, width: win.outerWidth, height: win.outerHeight };
+  return bounds ? { left: bounds.x, top: bounds.y } : { left: win.screenX, top: win.screenY };
 }
 
 export function pageToScreen(rect: Rect, window: Window): Rect {
   const zoom = attempt(() => (window as DesktopWindow).electron?.webFrame?.getZoomFactor()) ?? 1;
   return toScreen(rect, frameOnScreen(window), zoom);
-}
-
-export function displaysOnScreen(): Rect[] {
-  const displays = attempt(() => (window as DesktopWindow).electron?.remote?.screen?.getAllDisplays());
-  if (displays?.length) return displays.map(display => toRect(display.workArea));
-  return [{ left: 0, top: 0, width: window.screen.availWidth, height: window.screen.availHeight }];
 }
 
 /** Move a leaf to a new window at `rect` (screen coordinates). Throws if that isn't possible. */

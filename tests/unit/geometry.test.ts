@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cascade, clampRect, crossesFrame, inConvertZone, initialPoint, tileRects, toScreen } from "../../src/utils/geometry";
+import { cascade, clampRect, inConvertZone, initialPoint, tileRects, toScreen } from "../../src/utils/geometry";
 
 const bounds = { left: 40, top: 30, width: 1000, height: 600 };
 
@@ -55,30 +55,6 @@ describe("tileRects", () => {
     expect(rects[0][start]).toBe(bounds[start]);
     rects.slice(1).forEach((rect, i) => expect(rect[start]).toBe(rects[i][start] + rects[i][length]));
     expect(rects.reduce((sum, rect) => sum + rect[length], 0)).toBe(bounds[length]);
-  });
-});
-
-describe("crossesFrame", () => {
-  const frame = { left: 100, top: 100, width: 800, height: 600 };
-  const display = { left: 0, top: 0, width: 1920, height: 1080 };
-  const size = { width: 400, height: 300 };
-  const at = (left: number, top: number, displays = [display]) => crossesFrame({ left, top, ...size }, frame, displays);
-  it("is true across every edge, and completely outside", () => {
-    expect(at(700, 200)).toBe(true);
-    expect(at(20, 200)).toBe(true);
-    expect(at(300, 500)).toBe(true);
-    expect(at(300, 20)).toBe(true);
-    expect(at(1300, 700)).toBe(true);
-  });
-  it("is false inside, or if hardly anything sticks out", () => {
-    expect(at(300, 200)).toBe(false);
-    expect(at(540, 200)).toBe(false);
-  });
-  it("needs a display there", () => {
-    const only = { left: 100, top: 100, width: 800, height: 600 };
-    expect(at(700, 200, [only])).toBe(false);
-    expect(at(700, 200, [only, { left: 900, top: 0, width: 1000, height: 1000 }])).toBe(true);
-    expect(at(-100, 200, [only, { left: 900, top: 0, width: 1000, height: 1000 }])).toBe(false);
   });
 });
 

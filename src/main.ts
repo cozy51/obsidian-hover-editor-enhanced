@@ -49,7 +49,7 @@ import { captureScroll } from "./viewState";
 import { WindowStore } from "./windowStore";
 import { Scope } from "@interactjs/types";
 import interactStatic from "@nothingislost/interactjs";
-import type { Point, Rect } from "./utils/geometry";
+import type { Point } from "./utils/geometry";
 import { isA } from "./utils/misc";
 
 class Interactor extends PerWindowComponent {
@@ -895,11 +895,11 @@ export default class HoverEditorPlugin extends Plugin {
     return this.convertPopover(popover, (leaves, main) => this.moveToTabs(popover, leaves, main));
   }
 
-  /** Like convertPopoverToTab(), but to a separate window. `rect`: its place on the screen. */
-  convertPopoverToWindow(popover: HoverEditor, rect?: Rect): Promise<boolean> {
-    rect ??= pageToScreen(popover.fullRect(), popover.document.defaultView!);
+  /** Like convertPopoverToTab(), but to a separate window at the same place */
+  convertPopoverToWindow(popover: HoverEditor): Promise<boolean> {
+    const rect = pageToScreen(popover.fullRect(), popover.document.defaultView!);
     return this.convertPopover(popover, async (leaves, main) => {
-      openInWindow(this.app.workspace, main, rect!);
+      openInWindow(this.app.workspace, main, rect);
       const others = leaves.filter(leaf => leaf !== main);
       await this.moveToTabs(popover, others, main, main);
     });

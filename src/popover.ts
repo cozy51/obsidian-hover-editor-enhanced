@@ -41,8 +41,7 @@ import { isA } from "./utils/misc";
 import { applyAppearance } from "./appearance";
 import { t } from "./i18n";
 import { PropertiesDisplay, resolveMaximizeAction } from "./settings/model";
-import { displaysOnScreen, frameOnScreen, pageToScreen } from "./popout";
-import { cascade, clampRect, crossesFrame, initialPoint, Point, Rect, tileRects, TileDirection } from "./utils/geometry";
+import { cascade, clampRect, initialPoint, Point, Rect, tileRects, TileDirection } from "./utils/geometry";
 import type { SizeKind } from "./windowStore";
 import { app, defer } from "@ophidian/core";
 
@@ -52,11 +51,6 @@ export interface HoverEditorParent {
   containerEl?: HTMLElement;
   view?: View;
   dom?: HTMLElement;
-}
-/** Internals of interact.js that hold the unmodified position of the mouse */
-interface DragEndEvent {
-  client: MousePos;
-  _interaction?: { coords?: { cur: { client: MousePos } } };
 }
 type ConstructableWorkspaceSplit = new (ws: Workspace, dir: "horizontal"|"vertical") => WorkspaceSplit;
 
@@ -106,6 +100,9 @@ export class HoverEditor extends nosuper(HoverPopover) {
   containerEl: HTMLElement;
 
   hideNavBarEl: HTMLElement;
+
+  /** Not on mobile, which has no separate windows */
+  popOutEl?: HTMLElement;
 
   minimizeEl: HTMLElement;
 
@@ -396,6 +393,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
       setTooltip(maximizeEl, t(this.isMaximized ? "tooltip.restore" : "tooltip.maximize"));
     }
     setTooltip(this.hideNavBarEl, t("tooltip.viewHeader"));
+    if (this.popOutEl) setTooltip(this.popOutEl, t("tooltip.toWindow"));
     setTooltip(this.minimizeEl, t("tooltip.minimize"));
     setTooltip(this.closeEl, t("tooltip.close"));
     setTooltip(this.pinEl, t(this.isPinned ? "tooltip.unpin" : "tooltip.pin"));
@@ -460,16 +458,6 @@ export class HoverEditor extends nosuper(HoverPopover) {
   fullRect(): Rect {
     const { left, top, width, height } = this.hoverEl.getBoundingClientRect();
     return { left, top, width, height: Number(this.hoverEl.dataset.restoreHeight) || height };
-  }
-
-  /** Become a separate window if dropped across the edge of the Obsidian window; `drop` is where the user wants it */
-  private popOutIfOutside(drop: Rect): boolean {
-    if (!this.plugin.settings.popOutOnDrag || !Platform.isDesktopApp || this.isSnapped) return false;
-    const win = this.document.defaultView!;
-    const rect = pageToScreen(drop, win);
-    if (!crossesFrame(rect, frameOnScreen(win), displaysOnScreen())) return false;
-    void this.plugin.convertPopoverToWindow(this, rect).then(done => done || this.keepInViewport());
-    return true;
   }
 
   applyInitialPosition() {
@@ -636,6 +624,13 @@ export class HoverEditor extends nosuper(HoverPopover) {
     });
     if (this.plugin.settings.showViewHeader) {
       this.toggleViewHeader(true, true);
+    }
+    if (Platform.isDesktopApp) {
+      const popOutEl = (this.popOutEl = popoverActions.createEl("a", "popover-action mod-pop-out"));
+      setIcon(popOutEl, "lucide-picture-in-picture-2"); // the one of Obsidian's "Move to new window"
+      popOutEl.addEventListener("click", () => {
+        void this.plugin.convertPopoverToWindow(this);
+      });
     }
     const minEl = (this.minimizeEl = popoverActions.createEl("a", "popover-action mod-minimize"));
     setIcon(minEl, "minus");
@@ -925,7 +920,6 @@ export class HoverEditor extends nosuper(HoverPopover) {
       return boundingRect;
     };
     let firstMovement = true;
-    let grabbedAt: MousePos | undefined; // position of the mouse relative to the popover
     let windowChromeHeight: number;
     const imgRatio = this.hoverEl.dataset?.imgRatio ? parseFloat(this.hoverEl.dataset?.imgRatio) : undefined;
     this.resizeModifiers = [
@@ -970,9 +964,6 @@ export class HoverEditor extends nosuper(HoverPopover) {
             // this avoids a reflow causing an auto pin
             self.userInteraction = !!event.buttons;
             if (event.buttons) {
-              const { left, top } = self.hoverEl.getBoundingClientRect();
-              const { clientX0, clientY0 } = event as unknown as InteractEvent;
-              grabbedAt = self.isSnapped ? undefined : { x: clientX0 - left, y: clientY0 - top };
               self.togglePin(true);
             }
             if (event.buttons && isA(event.target, HTMLElement)) {
@@ -986,16 +977,6 @@ export class HoverEditor extends nosuper(HoverPopover) {
             }
             if (self.userInteraction) {
               self.userInteraction = false;
-              // The popover itself doesn't follow the mouse any further than the edge
-              const drop = self.fullRect();
-              if (grabbedAt) {
-                // the coordinates of the event itself are already restricted to the frame
-                const { _interaction, client } = event as unknown as DragEndEvent;
-                const mouse = _interaction?.coords?.cur.client ?? client;
-                drop.left = mouse.x - grabbedAt.x;
-                drop.top = mouse.y - grabbedAt.y;
-              }
-              if (self.popOutIfOutside(drop)) return;
               self.keepInViewport();
               self.saveGeometry(false);
               self.updateControls(); // dragging can snap to or release from the edges

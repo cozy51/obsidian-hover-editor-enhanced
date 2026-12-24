@@ -120,7 +120,6 @@ export class SettingTab extends PluginSettingTab {
     );
     if (Platform.isDesktopApp) {
       this.toggle("dragTabToConvert");
-      this.toggle("popOutOnDrag");
     }
     this.toggle("keepInViewport");
     this.toggle("snapToEdges");
