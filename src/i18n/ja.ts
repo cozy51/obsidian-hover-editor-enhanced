@@ -2,6 +2,7 @@ export const ja = {
   // menus and tooltips
   "menu.open": "Hover Editorで開く",
   "menu.convert": "Hover Editorに変換",
+  "menu.merge": "Hover Editorを統合（元のタブに戻す）",
   "menu.dock": "Hover Editorをワークスペースに移動",
   "tooltip.pin": "ピン留め",
   "tooltip.unpin": "ピン留めを解除",
@@ -30,6 +31,7 @@ export const ja = {
   "command.convert": "アクティブなペインをHover Editorに変換",
   "command.dock": "アクティブなHover Editorをワークスペースに移動",
   "command.restore": "アクティブなHover Editorを元のサイズに戻す",
+  "command.merge": "別ウィンドウのタブを統合（元のタブに戻す）",
   "command.toWindow": "アクティブなHover Editorを別ウィンドウに変換",
   "command.minimize": "アクティブなHover Editorを最小化",
   "command.snapLeft": "アクティブなHover Editorを左端に配置",

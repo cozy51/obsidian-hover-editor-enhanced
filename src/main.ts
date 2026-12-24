@@ -41,6 +41,7 @@ import { patchProperties, syncProperties } from "./properties";
 import { HoverEditorSettings, normalizeSettings } from "./settings/model";
 import { SettingTab } from "./settings/settings";
 import { installStyleSettings, removeStyleSettings } from "./styleSettings";
+import { originOf, patchOrigin, rememberOrigin } from "./tabOrigin";
 import { patchTabDrag } from "./tabDrag";
 import { snapActivePopover, restoreActivePopover, minimizeActivePopover } from "./utils/measure";
 import { captureScroll } from "./viewState";
@@ -107,6 +108,7 @@ export default class HoverEditorPlugin extends Plugin {
     this.tryPatch("graph", () => this.patchUnresolvedGraphNodeHover());
     this.tryPatch("workspace", () => this.patchWorkspace());
     this.tryPatch("quick switcher", () => this.patchQuickSwitcher());
+    this.tryPatch("tab origin", () => this.register(patchOrigin()));
     this.tryPatch("tab drag", () => this.register(patchTabDrag(this)));
     this.tryPatch("leaf", () => this.patchWorkspaceLeaf());
     this.tryPatch("view menu", () => this.patchItemView());
@@ -316,6 +318,17 @@ export default class HoverEditorPlugin extends Plugin {
                 })
                 .setSection?.("open");
             });
+            if (plugin.isInSeparateWindow(this.leaf)) {
+              menu.addItem(item => {
+                item
+                  .setIcon("merge")
+                  .setTitle(t("menu.merge"))
+                  .onClick(() => {
+                    void plugin.mergeIntoMainWindow(this.leaf);
+                  })
+                  .setSection?.("open");
+              });
+            }
           } else {
             menu.addItem(item => {
               item
@@ -827,8 +840,17 @@ export default class HoverEditorPlugin extends Plugin {
       });
     });
     this.addPopoverCommand("convert-active-popover-to-tab", "command.toTab", he => this.convertPopoverToTab(he));
-    if (Platform.isDesktopApp)
+    if (Platform.isDesktopApp) {
       this.addPopoverCommand("convert-active-popover-to-window", "command.toWindow", he => this.convertPopoverToWindow(he));
+      this.addTranslatedCommand("merge-separate-window-tab", "command.merge", {
+        checkCallback: checking => {
+          const { activeLeaf } = this.app.workspace;
+          if (!this.isInSeparateWindow(activeLeaf)) return false;
+          if (!checking) void this.mergeIntoMainWindow(activeLeaf);
+          return true;
+        },
+      });
+    }
     this.addPopoverCommand("toggle-maximize-active-popover", "command.toggleMaximize", he => he.toggleMaximized());
     this.addPopoverCommand("close-all-popovers", "command.closeAll", () =>
       this.activePopovers.forEach(popover => popover.hide()),
@@ -843,6 +865,7 @@ export default class HoverEditorPlugin extends Plugin {
     oldLeaf.containerEl.removeAttribute("style")  // needed for stacked tabs
     const newLeaf = this.spawnPopover(undefined, () => {
       const restoreScroll = captureScroll(oldLeaf);
+      rememberOrigin(this.app.workspace, oldLeaf);
       const newParent = parentOf(newLeaf)!;
       parentOf(oldLeaf)!.removeChild(oldLeaf);
       newParent.replaceChild(0, oldLeaf, true);
@@ -873,6 +896,36 @@ export default class HoverEditorPlugin extends Plugin {
       const others = leaves.filter(leaf => leaf !== main);
       await this.moveToTabs(popover, others, main, main);
     });
+  }
+
+  isInSeparateWindow(leaf: WorkspaceLeaf | null): leaf is WorkspaceLeaf {
+    return !!leaf && !HoverEditor.forLeaf(leaf) && leaf.getContainer().win !== window;
+  }
+
+  /**
+   * Move a tab of a separate window to where it was in the main window, or else next to the current tab there. The
+   * window closes by itself if that was its last tab.
+   */
+  async mergeIntoMainWindow(leaf: WorkspaceLeaf) {
+    const { workspace } = this.app;
+    const home = parentOf(leaf);
+    if (!home || !this.isInSeparateWindow(leaf)) return;
+    try {
+      const origin = originOf(workspace, leaf);
+      const after = origin
+        ? (origin.group.children![0] as WorkspaceLeaf)
+        : currentLeafIn(workspace, workspace.rootSplit, other => !!HoverEditor.forLeaf(other));
+      const group = after && parentOf(after);
+      // Obsidian fills a tab group with an empty tab when its last one is moved away
+      const only = group?.children?.length === 1 && after?.view?.getViewType() === "empty" ? after : undefined;
+      const newLeaf = await transferLeaf(workspace, leaf, { after, index: origin?.index, home });
+      if (newLeaf !== leaf) leaf.detach();
+      only?.detach();
+      window.focus();
+      workspace.setActiveLeaf(newLeaf, { focus: true });
+    } catch (e) {
+      this.reportConversionError(e);
+    }
   }
 
   private async convertPopover(
