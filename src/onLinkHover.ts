@@ -4,6 +4,9 @@ import HoverEditorPlugin from "./main";
 import { HoverEditorParent, HoverEditor } from "./popover";
 import { isA } from "./utils/misc";
 
+// Clicking any of these belongs to working in the popover, so it must not close it
+const OWN_UI = ".hover-editor, .menu, .suggestion-container, .modal-container, .notice";
+
 const targetPops = new WeakMap<HTMLElement, HoverEditor>();
 
 export function onLinkHover(
@@ -65,7 +68,7 @@ export function onLinkHover(
 
     const onMouseDown = function (event: MouseEvent) {
       if (!editor) return;
-      if (isA(event.target, HTMLElement) && !event.target.closest(".hover-editor, .menu")) {
+      if (isA(event.target, HTMLElement) && !event.target.closest(OWN_UI)) {
         editor.state = PopoverState.Hidden;
         editor.hide();
         editor.lockedOut = true;

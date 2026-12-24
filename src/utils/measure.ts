@@ -8,7 +8,12 @@ const UNSNAP_THRESHOLD = 60;
 export function calculateOffsets(document: Document) {
   const appContainerEl = document.body.querySelector(".app-container, .workspace-split") as HTMLElement;
   const leftRibbonEl = document.body.querySelector(".mod-left.workspace-ribbon") as HTMLElement;
-  const titlebarHeight = appContainerEl.offsetTop;
+  let titlebarHeight = appContainerEl.offsetTop;
+  // With the "hidden" window frame (default on Windows and Linux) the window's own buttons overlay the app, since
+  // Obsidian 1.13+ even on top of popovers. Stay below them: the popover's buttons would be covered otherwise.
+  document.body.querySelectorAll<HTMLElement>(".titlebar .titlebar-button-container").forEach(el => {
+    if (el.offsetHeight) titlebarHeight = Math.max(titlebarHeight, el.getBoundingClientRect().bottom);
+  });
   const ribbonWidth = document.body.hasClass("hider-ribbon") ? 0 : leftRibbonEl ? leftRibbonEl.offsetWidth : 0;
   return { top: titlebarHeight, left: ribbonWidth };
 }
@@ -178,8 +183,6 @@ export function dragMoveListener(event: InteractEvent) {
   target.setAttribute("data-x", String(x));
   target.setAttribute("data-y", String(y));
 }
-
-export const snapDirections = ["left", "right", "viewport"];
 
 export const snapActivePopover = (direction: string, checking?: boolean) => {
   const popover = HoverEditor.activePopover?.hoverEl;

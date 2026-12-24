@@ -6,7 +6,7 @@
     "inlineSources": true,
     "module": "ESNext",
     "target": "ES2018",
-    "allowJs": true,
+    "skipLibCheck": true,
     "noImplicitAny": true,
     "strictNullChecks": true,
     "moduleResolution": "node",
@@ -21,6 +21,7 @@
     ]
   },
   "include": [
-    "**/*.ts"
+    "src/**/*.ts",
+    "tests/**/*.ts"
   ]
 }

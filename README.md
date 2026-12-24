@@ -1,53 +1,133 @@
-## Obsidian Hover Editor
+# Hover Editor Enhanced
 
-This plugin enhances the core "Page Preview" plugin by turning the hover popover into a full featured editor instance.
+Obsidianのページプレビューを、編集できるフローティングウィンドウに変えるプラグインです。[Hover Editor](https://github.com/nothingislost/obsidian-hover-editor)（NothingIsLost氏ほか）をフォークし、日本語化と、操作性・外観の改善を加えています。
 
-### Disclaimer
+最大の特徴は、**タイトルバーの最大化ボタンを押すと、ウィンドウがそのまま通常の新規タブになる**ことです。
 
-This plugin leverages Obsidian functionality that is not currently exposed in the official API. As a result, future Obsidian updates may introduce breaking changes.
+## オリジナル版との違い
 
-I will attempt to keep this plugin working across Obsidian updates but my goal is to either have this functionality implemented directly into Obsidian core or switch over to using the official API for popovers, once it is made available.
+| 項目 | オリジナル版 | Hover Editor Enhanced |
+| --- | --- | --- |
+| 最大化ボタン | フローティングウィンドウを最大化 | 通常の新規タブに変換（Shift＋クリックで最大化。設定で入れ替え可能） |
+| 表示言語 | 英語 | 日本語（初期設定）・英語 |
+| ワークスペースへの移動 | 先頭のタブグループの末尾に追加 | 現在のタブの右隣に追加し、スクロール位置も維持 |
+| ウィンドウ管理 | 初期サイズ、端へのスナップ | 左記に加え、サイズ・位置の記憶、初期位置の選択、はみ出し防止、一括終了、横並び・縦並び |
+| 外観 | Style Settingsでタイトルバーのみ | 左記に加え、設定画面で背景・枠線・影・文字サイズ・不透明度などを変更可能 |
 
-### Features
+次の不具合も修正しています。
 
-- The page preview popover is now an actual editor instance
-  - Most editor functionality is supported including switching between modes
-- The popover is now draggable and resizable
-- The popover can now be pinned to prevent it from auto closing
-  - Popovers will auto pin when dragged or resized
-  - With pinning, multiple popovers can be open at the same time
-- When opening a popover, it will become the active pane and receive focus
-  - This means you can use keyboard shortcuts like ctrl+e to switch modes after triggering a popover
-  - When the popover closes, focus will revert back to the previous document
-- The popover now has a nav bar which includes the document title and editor controls
-- The top drag handle can be double clicked to minimize the popover
-- There is a plugin setting that allows for setting the default editor mode
-  - Options are: "Open in Reading mode", "Open in Editing mode", or "Match the mode of the current document"
-- When hovering a link containing header or block ref, the editor will open and auto scroll to the ref location
-- When multiple popovers are active and on top of each other, the currently active popover will remain on top
+- Minimalテーマのフォーカスモードで、Hover Editor内の三点メニューが見えなくなる
+- ヘッダーのボタンが多いと、三点メニューがウィンドウの外に押し出される
+- ネイティブメニューを使う設定で、メニューを開いている間にHover Editorが閉じる
+- ウィンドウ枠が「非表示」のとき、最大化したHover EditorのボタンがObsidian本体の最小化・最大化・閉じるボタンの下に隠れる
+- ピン留めしていないHover Editorで、入力候補やダイアログをクリックするとHover Editorが閉じる
 
-### Demo
+## インストール方法
 
-https://user-images.githubusercontent.com/89109712/160023366-7a1ca044-5725-4d30-a0a7-f7e0664281da.mp4
+Obsidian 1.10.6以降が必要です。
 
-### Installing
+### 手動インストール
 
-Hover Editor can be found and installed via the Obsidian Community Plugins browser
+1. [Releases](https://github.com/cozy51/obsidian-hover-editor-enhanced/releases)から`main.js`、`manifest.json`、`styles.css`をダウンロードします。
+2. 保管庫の`.obsidian/plugins/hover-editor-enhanced/`フォルダーに3つのファイルを置きます。
+3. Obsidianを再起動し、「設定 → コミュニティプラグイン」で **Hover Editor Enhanced** を有効にします。
 
-### Installing via BRAT
+### BRATを使う場合
 
-If you want to participate in early testing you can install the plugin using BRAT.
+[BRAT](https://github.com/TfTHacker/obsidian42-brat)で`cozy51/obsidian-hover-editor-enhanced`を追加します。
 
-Install the BRAT plugin via the Obsidian Plugin Browser and then add the beta repository "nothingislost/obsidian-hover-editor"
+### オリジナル版から移行する場合
 
-### Manually installing the plugin
+**オリジナル版のHover Editorは無効にしてください。** 両方を有効にすると動作が競合するため、警告を表示します。警告のボタンから無効にできます。
 
-- Copy over `main.js`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/obsidian-hover-editor/`.
+初回起動時に、オリジナル版の設定を自動的に引き継ぎます。Style Settingsで設定した値もそのまま使われます。ホットキーは引き継がれないため、割り当て直してください。
 
-### Acknowledgments
+## 操作方法
 
-Thanks to pjeby for contributing a ton of core functionality related to making Hover Editors interop properly with native Obsidian components
+### タイトルバー
 
-Thanks to boninall for contributing the "open in new popover" functionality
+左からピン留め、ビューヘッダーの表示/非表示、最小化、最大化、閉じるボタンが並びます。タイトルバーのドラッグで移動、ダブルクリックで最小化します。
 
-Thanks to murf, liam, obadiahcruz, and javalent for the early testing and feedback
+| 最大化ボタンの操作 | 初期設定での動作 |
+| --- | --- |
+| クリック | 通常の新規タブに変換 |
+| Shift＋クリック | フローティングウィンドウを最大化／元に戻す |
+
+タブへの変換は次のように動作します。
+
+- 現在のタブグループで、現在のタブの右隣に追加してアクティブにします。元のタブはそのまま残ります。
+- ファイルを開き直さず、表示中のビューをそのまま移動します。表示モード、カーソル、取り消し履歴、保存前の編集内容は変わりません。スクロール位置は移動後に復元します。
+- Hover Editor内を分割している場合は、すべてのビューをタブに変換します。
+- 変換に失敗した場合は通知を表示し、Hover Editorは開いたままにします。
+- Markdown、PDF、画像、Bases、Canvasのほか、他のプラグインのビューも変換できます。
+
+### コマンド
+
+すべてコマンドパレットから実行でき、「設定 → ホットキー」で好きなキーを割り当てられます。
+
+- アクティブなHover Editorを新規タブに変換
+- アクティブなHover Editorの最大化を切り替え
+- すべてのHover Editorを閉じる
+- Hover Editorを横に並べる／縦に並べる
+- 新しいHover Editorを開く
+- 現在のファイル／カーソル位置のリンクを新しいHover Editorで開く
+- アクティブなペインをHover Editorに変換
+- アクティブなHover Editorをワークスペースに移動
+- アクティブなHover Editorを最小化／左端・右端に配置／画面全体に最大化／元のサイズに戻す
+- Hover Editorのバウンドを切り替え
+
+タブへの変換は、三点メニューが表示されない状態でも、最大化ボタン・コマンド・ホットキーから実行できます。
+
+## 設定項目
+
+- **言語**: 日本語／英語
+- **基本動作**: 最大化ボタンの動作、既定の表示モード、自動ピン留め、自動フォーカス、表示・閉じるまでの時間、ビューヘッダーの表示、下方向に最小化、画像の拡大
+- **ホバー表示の対象**: 埋め込み、見出し、ブロック、脚注
+- **ウィンドウ**: 初期表示の幅・高さ、最後のサイズを記憶、初期表示位置（マウスカーソル付近・中央・右側・左側・前回の位置）、はみ出し防止、画面端にスナップ
+- **外観**: ウィンドウ背景色、タイトルバー背景色・文字色、枠線の色・太さ、角の丸み、影の強さ、文字サイズ、不透明度、外観を初期状態に戻す
+
+外観の変更は、開いているウィンドウにもすぐに反映されます。設定した項目はStyle Settingsより優先され、設定していない項目はテーマとStyle Settingsに従います。
+
+記憶したサイズと位置は、デバイスごとに保存されます（同期されません）。
+
+## 注意事項
+
+- このプラグインは、オリジナル版と同じくObsidianの非公開APIを使用しています。Obsidianの更新により動作しなくなる可能性があります。一部のAPIが使えない場合は、その機能だけを停止して通知します。
+- タブ変換で使う非公開APIが利用できない場合は、同じファイルを新規タブで開き直す方法に切り替えます。この場合、取り消し履歴は引き継がれません。
+- 初期表示位置を「マウスカーソル付近」以外にすると、ウィンドウがリンクから離れて表示されます。閉じる前に移動できるよう、「閉じるまでの時間」を長めに設定してください。
+
+## 既知の問題
+
+- タイトルバーの色を設定画面で指定すると、アクティブ・ピン留めなどの状態による色の違いはなくなります。状態ごとに色を変えるにはStyle Settingsを使ってください。
+- 外観の色はライト・ダークの両モードで共通です。
+- オリジナル版のプラグインID（`obsidian-hover-editor`）を直接参照する他のプラグインとの連携は動作しません。
+- コアプラグイン「ページプレビュー」が無効の場合、リンクのホバーでは開きません。
+
+## 開発
+
+```bash
+pnpm install
+pnpm test        # ユニットテスト
+pnpm build       # 型チェックとビルド（dist/ に出力）
+OBSIDIAN_BIN=/path/to/obsidian pnpm test:e2e   # 実際のObsidianを使うテスト（Linux、xvfbが必要）
+```
+
+`tests/e2e/compat.mjs`で、テーマや他のプラグインとの組み合わせも確認できます。
+
+| ファイル | 内容 |
+| --- | --- |
+| `src/leafTransfer.ts` | タブへの変換（非公開APIの使用箇所と代替処理） |
+| `src/viewState.ts` | スクロール位置の維持 |
+| `src/popover.ts` | フローティングウィンドウ本体 |
+| `src/main.ts` | コマンド、メニュー、Obsidianへのパッチ（非公開API） |
+| `src/i18n/` | すべての翻訳文字列 |
+| `src/settings/` | 設定のデータ構造と設定画面 |
+
+リリースするには、`manifest.json`と`versions.json`のバージョンを更新し、同じ名前のタグ（例: `1.0.0`、先頭の`v`なし）をプッシュします。GitHub Actionsが`main.js`、`manifest.json`、`styles.css`を添付したリリースを作成します。
+
+## フォーク元とライセンス
+
+- フォーク元: [nothingislost/obsidian-hover-editor](https://github.com/nothingislost/obsidian-hover-editor)
+- ライセンス: [MIT License](LICENSE.md)（Copyright (C) 2018-2021 by NothingIsLost and others）
+
+元の著作権表示とライセンス、コミット履歴を維持しています。オリジナル版を開発したNothingIsLost氏と、pjeby氏、boninall氏をはじめとする貢献者の方々に感謝します。

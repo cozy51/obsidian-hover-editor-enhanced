@@ -1,14 +1,17 @@
 {
-  "name": "obsidian-hover-editor",
-  "version": "0.10.0",
-  "description": "Transform the Page Preview hover popover into a fully working editor instance",
+  "name": "obsidian-hover-editor-enhanced",
+  "version": "1.0.0",
+  "description": "Floating, tab-convertible editors for Obsidian page previews (fork of Hover Editor)",
   "main": "main.js",
   "packageManager": "pnpm@7.33.6",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "test": "vitest run",
+    "test:e2e": "node tests/e2e/run.mjs",
     "prettier": "prettier --write 'src/**/*.+(ts|tsx|json|html|css)' 'styles.css'",
-    "eslint": "eslint . --ext .ts,.tsx --fix"
+    "eslint": "eslint . --ext .ts,.tsx"
   },
   "keywords": [],
   "author": "",
@@ -18,7 +21,7 @@
     "@interactjs/types": "1.10.11",
     "@nothingislost/interactjs": "1.10.11",
     "@ophidian/core": "0.0.24",
-    "@types/node": "^16.11.6",
+    "@types/node": "^20.19.43",
     "@types/parse-unit": "^1.0.3",
     "@typescript-eslint/eslint-plugin": "^5.2.0",
     "@typescript-eslint/parser": "^5.18.0",
@@ -33,8 +36,10 @@
     "monkey-around": "^3",
     "obsidian": "1.3.5",
     "parse-unit": "^1.0.1",
+    "playwright-core": "1.63.0",
     "prettier": "^2.6.2",
-    "tslib": "2.3.1",
-    "typescript": "4.4.4"
+    "tslib": "2.6.2",
+    "typescript": "5.4.5",
+    "vitest": "2.1.9"
   }
 }
