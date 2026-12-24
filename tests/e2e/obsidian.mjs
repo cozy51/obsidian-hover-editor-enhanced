@@ -62,6 +62,9 @@ function createVault(vault) {
   write("Home.md", "# Home\n\n[[Long]] [[Doc.pdf]] [[Pic.png]] [[Table.base]] [[Board.canvas]] [[Missing note]]\n");
   const lines = Array.from({ length: 200 }, (_, i) => `Line ${i + 1} lorem ipsum [[Home]]`);
   write("Long.md", `# Long\n\n${lines.join("\n\n")}\n`);
+  const props = "tags:\n  - alpha\n  - beta\nstatus: open";
+  write("Props.md", `---\n${props}\n---\n\n# Props\n\nBody [[Props2]]\n\n## Section\n\nText\n`);
+  write("Props2.md", `---\n${props}\n---\n\n# Props 2\n`);
   write("Table.base", "views:\n  - type: table\n    name: T\n    order:\n      - file.name\n");
   const node = { id: "a", type: "text", text: "hello", x: 0, y: 0, width: 200, height: 100 };
   write("Board.canvas", JSON.stringify({ nodes: [node], edges: [] }));

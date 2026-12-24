@@ -65,6 +65,7 @@ declare module "obsidian" {
     openWithDefaultApp(path: string): void;
     loadLocalStorage(key: string): unknown; // public since 1.8.7
     saveLocalStorage(key: string, data: unknown): void;
+    foldManager: { load(file: TFile | null): FoldInfo | null };
   }
   interface ViewRegistry {
     typeByExtension: Record<string, string>; // file extensions to view types
@@ -79,15 +80,31 @@ declare module "obsidian" {
     removeChild(leaf: WorkspaceLeaf, resize?: boolean): void;
     containerEl: HTMLElement;
   }
+  interface FoldInfo {
+    folds: { from: number; to: number }[];
+    lines: number;
+  }
+  interface Vault {
+    getConfig(key: string): unknown;
+  }
   interface MarkdownView {
     editMode: {
       cm: EditorView
+      sourceMode: boolean
       reinit?(): void
+      getFoldInfo(): FoldInfo | null
     };
+    metadataEditor: {
+      collapsed: boolean;
+      properties: unknown[];
+      setCollapse(collapsed: boolean, animateAndSave?: boolean): void;
+    };
+    canShowProperties(): boolean;
     onMarkdownFold(): void;
   }
 
   interface MarkdownPreviewView {
+    getFoldInfo(): FoldInfo | null
     onResize(): void
   }
 

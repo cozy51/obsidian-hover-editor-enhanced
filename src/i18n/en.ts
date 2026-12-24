@@ -64,6 +64,13 @@ export const en: Record<keyof typeof ja, string> = {
   "settings.defaultMode.preview": "Reading view",
   "settings.defaultMode.source": "Editing view",
   "settings.defaultMode.match": "Match current view",
+  "settings.propertiesDisplay": "Initial display of properties",
+  "settings.propertiesDisplay.desc":
+    "How the properties (tags etc.) of a note are shown. Applies to Hover Editors opened from now on, never to regular tabs.",
+  "settings.propertiesDisplay.collapsed": "Collapsed",
+  "settings.propertiesDisplay.expanded": "Expanded",
+  "settings.propertiesDisplay.hidden": "Hidden",
+  "settings.propertiesDisplay.obsidian": "Follow Obsidian's settings",
   "settings.autoPin": "Auto pin",
   "settings.autoPin.desc": "Pinned windows stay open when the mouse leaves them.",
   "settings.autoPin.onMove": "On drag or resize",

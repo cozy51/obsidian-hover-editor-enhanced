@@ -36,6 +36,7 @@ import { applyAppearance } from "./appearance";
 import { isOriginalEnabled, readOriginalSettings, showConflictNotice } from "./conflict";
 import { Language, setLanguage, t, TranslationKey } from "./i18n";
 import { currentLeafIn, parentOf, transferLeaf } from "./leafTransfer";
+import { patchProperties, syncProperties } from "./properties";
 import { HoverEditorSettings, normalizeSettings } from "./settings/model";
 import { SettingTab } from "./settings/settings";
 import { installStyleSettings, removeStyleSettings } from "./styleSettings";
@@ -109,6 +110,12 @@ export default class HoverEditorPlugin extends Plugin {
     this.tryPatch("embeds", () => this.patchMarkdownPreviewRenderer());
     this.tryPatch("preview", () => this.patchMarkdownPreviewView());
 
+    this.tryPatch("properties", () => {
+      this.register(patchProperties(this.app, leaf => HoverEditor.forLeaf(leaf)));
+      // Leaves can also be dragged into and out of popovers
+      this.registerEvent(this.app.workspace.on("layout-change", () => this.syncProperties()));
+    });
+
     installStyleSettings(document);
     this.register(() => removeStyleSettings(document));
 
@@ -134,6 +141,12 @@ export default class HoverEditorPlugin extends Plugin {
       console.error(`Hover Editor Enhanced: "${name}" integration is unavailable`, e);
       this.failedPatches.push(name);
     }
+  }
+
+  /** Apply the "properties" setting to views that were moved into a popover, and undo it for those moved out */
+  syncProperties() {
+    if (this.failedPatches.includes("properties")) return;
+    this.app.workspace.iterateAllLeaves(leaf => syncProperties(leaf, HoverEditor.forLeaf(leaf)));
   }
 
   /** Warn (once) as soon as the original Hover Editor is enabled alongside this plugin */
@@ -826,6 +839,7 @@ export default class HoverEditorPlugin extends Plugin {
       const newParent = parentOf(newLeaf)!;
       parentOf(oldLeaf)!.removeChild(oldLeaf);
       newParent.replaceChild(0, oldLeaf, true);
+      this.syncProperties();
       this.app.workspace.setActiveLeaf(oldLeaf, {focus: true});
       restoreScroll();
     });
@@ -883,6 +897,7 @@ export default class HoverEditorPlugin extends Plugin {
       after = await transferLeaf(workspace, leaf, { after, home: popover.rootSplit });
       if (leaf === main) result = after;
     }
+    this.syncProperties();
     workspace.activeLeaf = null; // Force re-activation
     workspace.setActiveLeaf(result, { focus: true });
     return result;

@@ -518,6 +518,31 @@ last one, out of the popover. Scroll the others instead and keep that one in pla
 
 /* end: view header */
 
+/* start: "initial display of properties" setting (see src/properties.ts); collapsing needs no CSS */
+
+.popover.hover-editor[data-hee-properties="hidden"]
+  .workspace-leaf-content[data-type="markdown"]
+  .metadata-container:not(.mod-error) {
+  display: none !important;
+}
+
+/* only set if properties are hidden in Obsidian's own settings but not in this plugin's */
+.popover.hover-editor.hee-show-properties
+  .workspace-leaf-content[data-type="markdown"]
+  .markdown-source-view.is-live-preview
+  .metadata-container:not([data-property-count="0"], .markdown-embed *) {
+  display: var(--metadata-display-editing);
+}
+
+.popover.hover-editor.hee-show-properties
+  .workspace-leaf-content[data-type="markdown"]
+  .markdown-preview-view
+  .metadata-container:not([data-property-count="0"], .markdown-embed *) {
+  display: var(--metadata-display-reading);
+}
+
+/* end: properties */
+
 /* start: appearance settings (see src/appearance.ts); the classes are only present on customized popovers */
 
 .popover.hover-editor.hee-custom-background > .popover-content,

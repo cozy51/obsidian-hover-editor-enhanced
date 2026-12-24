@@ -5,6 +5,8 @@ import type { Language } from "../i18n";
 
 /** What the maximize button does on a plain click. Shift+click always does the other one. */
 export type MaximizeAction = "tab" | "maximize";
+/** How the properties of a note are shown when a Hover Editor opens. "obsidian": don't interfere. */
+export type PropertiesDisplay = "collapsed" | "expanded" | "hidden" | "obsidian";
 export type InitialPosition = "mouse" | "center" | "right" | "left" | "last";
 
 /** `""` / `null` mean "not customized: follow the theme". */
@@ -23,6 +25,7 @@ export interface AppearanceSettings {
 export interface HoverEditorSettings {
   language: Language;
   maximizeAction: MaximizeAction;
+  propertiesDisplay: PropertiesDisplay;
   initialPosition: InitialPosition;
   rememberSize: boolean;
   keepInViewport: boolean;
@@ -60,6 +63,7 @@ export const DEFAULT_APPEARANCE: Readonly<AppearanceSettings> = {
 export const DEFAULT_SETTINGS: Readonly<HoverEditorSettings> = {
   language: "ja",
   maximizeAction: "tab",
+  propertiesDisplay: "collapsed",
   initialPosition: "mouse",
   rememberSize: false,
   keepInViewport: true,
@@ -96,6 +100,7 @@ export type ColorAppearanceKey = Exclude<keyof AppearanceSettings, NumericAppear
 const CHOICES: { [K in keyof HoverEditorSettings]?: readonly unknown[] } = {
   language: ["ja", "en"],
   maximizeAction: ["tab", "maximize"],
+  propertiesDisplay: ["collapsed", "expanded", "hidden", "obsidian"],
   initialPosition: ["mouse", "center", "right", "left", "last"],
   defaultMode: ["preview", "source", "match"],
   autoPin: ["onMove", "always"],

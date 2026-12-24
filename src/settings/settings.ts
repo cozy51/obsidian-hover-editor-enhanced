@@ -13,6 +13,7 @@ import {
   InitialPosition,
   MaximizeAction,
   NumericAppearanceKey,
+  PropertiesDisplay,
 } from "./model";
 
 type KeysOfType<T> = {
@@ -77,6 +78,12 @@ export class SettingTab extends PluginSettingTab {
       },
       value => (settings.defaultMode = value),
     );
+    const displays: PropertiesDisplay[] = ["collapsed", "expanded", "hidden", "obsidian"];
+    this.dropdown(
+      "propertiesDisplay",
+      Object.fromEntries(displays.map(d => [d, t(`settings.propertiesDisplay.${d}` as TranslationKey)])),
+      value => (settings.propertiesDisplay = value as PropertiesDisplay),
+    );
     this.dropdown(
       "autoPin",
       { onMove: t("settings.autoPin.onMove"), always: t("settings.autoPin.always") },
@@ -138,7 +145,7 @@ export class SettingTab extends PluginSettingTab {
   }
 
   private dropdown(
-    key: "language" | "maximizeAction" | "defaultMode" | "autoPin" | "initialPosition",
+    key: "language" | "maximizeAction" | "defaultMode" | "autoPin" | "initialPosition" | "propertiesDisplay",
     options: Record<string, string>,
     apply: (value: string) => unknown,
   ) {

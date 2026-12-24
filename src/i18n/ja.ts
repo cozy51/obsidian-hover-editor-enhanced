@@ -63,6 +63,13 @@ export const ja = {
   "settings.defaultMode.preview": "閲覧モード",
   "settings.defaultMode.source": "編集モード",
   "settings.defaultMode.match": "現在のビューに合わせる",
+  "settings.propertiesDisplay": "プロパティの初期表示",
+  "settings.propertiesDisplay.desc":
+    "ノートのプロパティ（タグなど）の表示方法です。次に開くHover Editorから適用され、通常のタブには影響しません。",
+  "settings.propertiesDisplay.collapsed": "折りたたむ",
+  "settings.propertiesDisplay.expanded": "展開する",
+  "settings.propertiesDisplay.hidden": "非表示にする",
+  "settings.propertiesDisplay.obsidian": "Obsidian本体の設定に従う",
   "settings.autoPin": "自動ピン留め",
   "settings.autoPin.desc": "ピン留めしたウィンドウは、マウスが離れても閉じません。",
   "settings.autoPin.onMove": "移動またはサイズ変更したとき",
