@@ -823,6 +823,7 @@ await test("merging a separate window puts the tab back where it was", async () 
   assert.equal((await windows()).length, 0, "the window is closed");
   assert.equal(await page.evaluate(() => app.workspace.activeLeaf.view.editor.getCursor().line), 4);
   await page.locator(".mod-root .workspace-tab-header.is-active").first().click({ button: "right" });
+  await page.locator(".menu .menu-item-title", { hasText: "Hover Editor" }).first().waitFor();
   const items = await page.locator(".menu .menu-item-title").allInnerTexts();
   await page.keyboard.press("Escape");
   assert.ok(items.includes("Hover Editorに変換") && !items.some(i => i.includes("統合")), "only in separate windows");

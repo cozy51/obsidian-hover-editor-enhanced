@@ -29,6 +29,42 @@ try {
     document.body.classList.add("minimal-focus-mode"); // hides view headers with Minimal
     await sleep(500);
   });
+  if (await page.evaluate(() => !!app.plugins.plugins["2hop-links-enhanced"])) {
+    // where its list of related notes is: in tabs and in popovers
+    const lists = () =>
+      page.evaluate(() => {
+        const hosts = [...document.querySelectorAll(".thex-host")].filter(el => el.isConnected);
+        const popover = hosts.filter(el => el.closest(".hover-popover")).length;
+        return { tab: hosts.length - popover, popover };
+      });
+    const popover = page.locator(".popover.hover-editor");
+    const check = async (expected, what) => {
+      await page.waitForTimeout(700);
+      assert.deepEqual(await lists(), expected, what);
+    };
+    const kept = { tab: 1, popover: 0 };
+    await check(kept, "2hop: before");
+    await page.locator('a.internal-link[data-href="Long"]:visible').first().hover();
+    await popover.waitFor({ state: "visible" });
+    await check(kept, "2hop: hovering a link");
+    await page.screenshot({ path: `${base}/2hop.png` });
+    await popover.locator(".view-content").first().click();
+    await check(kept, "2hop: working in the popover");
+    await page.mouse.move(5, 5);
+    await popover.waitFor({ state: "detached" });
+    await check(kept, "2hop: closed");
+    await page.locator(".thex-host .thex-card").first().hover();
+    await popover.waitFor({ state: "visible" });
+    await check(kept, "2hop: hovering a related note");
+    assert.equal(await popover.count(), 1);
+    await popover.locator(".mod-maximize").click();
+    await check(kept, "2hop: converted to a tab");
+    const follows = () => document.querySelector(".thex-host").closest(".workspace-leaf-content") === app.workspace.activeLeaf.view.containerEl;
+    assert.ok(await page.evaluate(follows), "2hop: follows tabs");
+    await page.evaluate(() => app.workspace.activeLeaf.detach());
+    await page.waitForTimeout(500);
+    console.log("ok   2Hop Links Enhanced");
+  }
   // the "Properties" heading has to stay visible and usable
   for (const mode of ["preview", "source"]) {
     await page.evaluate(async mode => {
@@ -68,7 +104,7 @@ try {
       for (let e = el; e; e = e.parentElement) result *= Number(getComputedStyle(e).opacity);
       return result;
     });
-    assert.equal(opacity, 1, `${file}: the more options button is visible`);
+    assert.ok(opacity > 0.8, `${file}: the more options button is visible (${opacity})`) // icons are 0.85 in Obsidian 1.10;
     await more.click();
     const menu = page.locator(".menu").last();
     await menu.waitFor({ state: "visible" });
