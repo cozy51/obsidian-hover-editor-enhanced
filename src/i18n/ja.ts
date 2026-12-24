@@ -29,6 +29,7 @@ export const ja = {
   "command.convert": "アクティブなペインをHover Editorに変換",
   "command.dock": "アクティブなHover Editorをワークスペースに移動",
   "command.restore": "アクティブなHover Editorを元のサイズに戻す",
+  "command.toWindow": "アクティブなHover Editorを別ウィンドウに変換",
   "command.minimize": "アクティブなHover Editorを最小化",
   "command.snapLeft": "アクティブなHover Editorを左端に配置",
   "command.snapRight": "アクティブなHover Editorを右端に配置",
@@ -58,6 +59,10 @@ export const ja = {
     "タイトルバーの最大化ボタンをクリックしたときの動作です。Shift＋クリックでは反対の動作を実行します。",
   "settings.maximizeAction.tab": "通常の新規タブに変換する",
   "settings.maximizeAction.maximize": "従来のフローティングウィンドウの最大化",
+  "settings.titleBarDoubleClick": "タイトルバーのダブルクリック",
+  "settings.titleBarDoubleClick.desc": "タイトルバーをダブルクリックしたときの動作です。",
+  "settings.titleBarDoubleClick.tab": "通常の新規タブに変換する",
+  "settings.titleBarDoubleClick.minimize": "最小化/元に戻す",
   "settings.defaultMode": "既定の表示モード",
   "settings.defaultMode.desc": "ノートを開くときの表示モードです。",
   "settings.defaultMode.preview": "閲覧モード",
@@ -84,7 +89,7 @@ export const ja = {
   "settings.showViewHeader.desc":
     "オフの場合、ビューヘッダー（三点メニューなど）は、最小化ボタンの左にあるアイコンをクリックすると表示されます。",
   "settings.rollDown": "下方向に最小化",
-  "settings.rollDown.desc": "タイトルバーのダブルクリックで最小化するとき、上ではなく下に向かって畳みます。",
+  "settings.rollDown.desc": "最小化するとき、上ではなく下に向かって畳みます。",
   "settings.imageZoom": "クリックで画像を拡大",
   "settings.imageZoom.desc":
     "Hover Editor内の画像を押している間、画面全体に拡大します。マウスボタンを離すと元のサイズに戻ります。",
@@ -110,6 +115,9 @@ export const ja = {
   "settings.initialPosition.right": "画面右側",
   "settings.initialPosition.left": "画面左側",
   "settings.initialPosition.last": "前回の表示位置",
+  "settings.popOutOnDrag": "枠の外へドラッグで別ウィンドウにする",
+  "settings.popOutOnDrag.desc":
+    "Obsidianの枠を越える位置までドラッグして離すと、その位置で独立したウィンドウになります。「画面端にスナップ」でスナップした場合は切り替わりません。",
   "settings.keepInViewport": "画面外へのはみ出しを防止",
   "settings.keepInViewport.desc":
     "表示時・移動後・Obsidianのウィンドウサイズ変更時に、Hover Editor全体が画面内に収まるように調整します。",

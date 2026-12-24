@@ -36,6 +36,7 @@ import { applyAppearance } from "./appearance";
 import { isOriginalEnabled, readOriginalSettings, showConflictNotice } from "./conflict";
 import { Language, setLanguage, t, TranslationKey } from "./i18n";
 import { currentLeafIn, parentOf, transferLeaf } from "./leafTransfer";
+import { openInWindow, pageToScreen } from "./popout";
 import { patchProperties, syncProperties } from "./properties";
 import { HoverEditorSettings, normalizeSettings } from "./settings/model";
 import { SettingTab } from "./settings/settings";
@@ -45,6 +46,7 @@ import { captureScroll } from "./viewState";
 import { WindowStore } from "./windowStore";
 import { Scope } from "@interactjs/types";
 import interactStatic from "@nothingislost/interactjs";
+import type { Rect } from "./utils/geometry";
 import { isA } from "./utils/misc";
 
 class Interactor extends PerWindowComponent {
@@ -823,6 +825,8 @@ export default class HoverEditorPlugin extends Plugin {
       });
     });
     this.addPopoverCommand("convert-active-popover-to-tab", "command.toTab", he => this.convertPopoverToTab(he));
+    if (Platform.isDesktopApp)
+      this.addPopoverCommand("convert-active-popover-to-window", "command.toWindow", he => this.convertPopoverToWindow(he));
     this.addPopoverCommand("toggle-maximize-active-popover", "command.toggleMaximize", he => he.toggleMaximized());
     this.addPopoverCommand("close-all-popovers", "command.closeAll", () =>
       this.activePopovers.forEach(popover => popover.hide()),
@@ -852,7 +856,24 @@ export default class HoverEditorPlugin extends Plugin {
    * The views themselves are moved, so their mode, cursor, undo history and unsaved changes stay as they are. The
    * popover is only closed after all of that succeeded. Doesn't depend on the view header or its menu in any way.
    */
-  async convertPopoverToTab(popover: HoverEditor): Promise<boolean> {
+  convertPopoverToTab(popover: HoverEditor): Promise<boolean> {
+    return this.convertPopover(popover, (leaves, main) => this.moveToTabs(popover, leaves, main));
+  }
+
+  /** Like convertPopoverToTab(), but to a separate window. `rect`: its place on the screen. */
+  convertPopoverToWindow(popover: HoverEditor, rect?: Rect): Promise<boolean> {
+    rect ??= pageToScreen(popover.fullRect(), popover.document.defaultView!);
+    return this.convertPopover(popover, async (leaves, main) => {
+      openInWindow(this.app.workspace, main, rect!);
+      const others = leaves.filter(leaf => leaf !== main);
+      await this.moveToTabs(popover, others, main, main);
+    });
+  }
+
+  private async convertPopover(
+    popover: HoverEditor,
+    move: (leaves: WorkspaceLeaf[], main: WorkspaceLeaf) => Promise<unknown>,
+  ): Promise<boolean> {
     if (popover.converting || popover.detaching) return false;
     popover.converting = true; // also keeps the popover from closing while we wait
     try {
@@ -861,7 +882,7 @@ export default class HoverEditorPlugin extends Plugin {
       if (popover.detaching || !leaves.length) return false;
       const { activeLeaf } = this.app.workspace;
       const main = activeLeaf && leaves.includes(activeLeaf) ? activeLeaf : leaves[0];
-      await this.moveToTabs(popover, leaves, main);
+      await move(leaves, main);
       popover.hide();
       return true;
     } catch (e) {
@@ -888,10 +909,16 @@ export default class HoverEditorPlugin extends Plugin {
     }
   }
 
-  private async moveToTabs(popover: HoverEditor, leaves: WorkspaceLeaf[], main: WorkspaceLeaf) {
+  /** Move `leaves` behind `after` (default: the current tab) and activate `main` */
+  private async moveToTabs(
+    popover: HoverEditor,
+    leaves: WorkspaceLeaf[],
+    main: WorkspaceLeaf,
+    after?: WorkspaceLeaf | null,
+  ) {
     const { workspace } = this.app;
     const container = HoverEditor.containerForDocument(popover.document);
-    let after = currentLeafIn(workspace, container, leaf => !!HoverEditor.forLeaf(leaf));
+    after ??= currentLeafIn(workspace, container, leaf => !!HoverEditor.forLeaf(leaf));
     let result = main;
     for (const leaf of leaves) {
       after = await transferLeaf(workspace, leaf, { after, home: popover.rootSplit });

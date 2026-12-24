@@ -7,6 +7,8 @@ import type { Language } from "../i18n";
 export type MaximizeAction = "tab" | "maximize";
 /** How the properties of a note are shown when a Hover Editor opens. "obsidian": don't interfere. */
 export type PropertiesDisplay = "collapsed" | "expanded" | "hidden" | "obsidian";
+/** What a double click on the title bar does */
+export type DoubleClickAction = "tab" | "minimize";
 export type InitialPosition = "mouse" | "center" | "right" | "left" | "last";
 
 /** `""` / `null` mean "not customized: follow the theme". */
@@ -25,6 +27,8 @@ export interface AppearanceSettings {
 export interface HoverEditorSettings {
   language: Language;
   maximizeAction: MaximizeAction;
+  titleBarDoubleClick: DoubleClickAction;
+  popOutOnDrag: boolean;
   propertiesDisplay: PropertiesDisplay;
   initialPosition: InitialPosition;
   rememberSize: boolean;
@@ -63,6 +67,8 @@ export const DEFAULT_APPEARANCE: Readonly<AppearanceSettings> = {
 export const DEFAULT_SETTINGS: Readonly<HoverEditorSettings> = {
   language: "ja",
   maximizeAction: "tab",
+  titleBarDoubleClick: "tab",
+  popOutOnDrag: true,
   propertiesDisplay: "collapsed",
   initialPosition: "mouse",
   rememberSize: false,
@@ -100,6 +106,7 @@ export type ColorAppearanceKey = Exclude<keyof AppearanceSettings, NumericAppear
 const CHOICES: { [K in keyof HoverEditorSettings]?: readonly unknown[] } = {
   language: ["ja", "en"],
   maximizeAction: ["tab", "maximize"],
+  titleBarDoubleClick: ["tab", "minimize"],
   propertiesDisplay: ["collapsed", "expanded", "hidden", "obsidian"],
   initialPosition: ["mouse", "center", "right", "left", "last"],
   defaultMode: ["preview", "source", "match"],

@@ -33,6 +33,7 @@ async function test(name, run) {
     await page.evaluate(async id => {
       const plugin = app.plugins.plugins[id];
       plugin.activePopovers.forEach(he => he.hide());
+      [...app.workspace.floatingSplit.children].forEach(w => w.close());
       const leaves = [];
       app.workspace.iterateRootLeaves(l => void leaves.push(l));
       leaves.slice(1).forEach(l => l.detach());
@@ -584,6 +585,130 @@ await test("closed and converted popovers are garbage collected", async () => {
   const alive = await page.evaluate(() => window.testRefs.map(ref => !!ref.deref()));
   // The parent of a popover (the last converted tab) may refer to one of them until the next hover
   assert.ok(alive.filter(Boolean).length <= 1, alive.join());
+});
+
+/** Drag the title bar of the popover to a position of the page, which may be outside of it */
+const dragTitle = async (x, y) => {
+  const b = await page.locator(".hover-editor .popover-titlebar").boundingBox();
+  await page.mouse.move(b.x + 60, b.y + 10);
+  await page.mouse.down();
+  await page.mouse.move((b.x + 60 + x) / 2, (b.y + 10 + y) / 2, { steps: 5 });
+  await page.mouse.move(x, y, { steps: 5 });
+  await page.mouse.up();
+  await wait(1200);
+};
+const windows = () =>
+  page.evaluate(() =>
+    app.workspace.floatingSplit.children.map(w => {
+      const files = [];
+      app.workspace.iterateLeaves(l => void files.push(l.view.file?.path), w);
+      const parent = w.win.electronWindow.getParentWindow();
+      return { files, bounds: w.win.electronWindow.getBounds(), child: parent?.id === window.electronWindow.id };
+    }),
+  );
+const closeWindows = async () => {
+  await page.evaluate(() => [...app.workspace.floatingSplit.children].forEach(w => w.close()));
+  await wait(500);
+};
+
+await test("dragging across the edge of the frame opens a separate window there", async () => {
+  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 900, height: 700 }));
+  await wait(500);
+  const frame = await page.evaluate(() => window.electronWindow.getContentBounds());
+  await open("Long.md", { state: { mode: "source" } });
+  await page.evaluate(() => {
+    app.plugins.plugins["hover-editor-enhanced"].activePopovers[0].setRect({ left: 200, top: 150 });
+    window.testView.editor.setCursor({ line: 4, ch: 2 });
+  });
+  const { width, height } = await popovers().boundingBox();
+  await dragTitle(frame.width - 120, 200); // the mouse stays inside
+  assert.equal(await popovers().count(), 0);
+  const [w, ...others] = await windows();
+  assert.equal(others.length, 0);
+  assert.deepEqual(w.files, ["Long.md"]);
+  assert.equal(w.child, true, "stays above the main window");
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 40, `${what}: ${a}, expected ${b}`);
+  near(w.bounds.x, frame.x + frame.width - 180, "x");
+  near(w.bounds.y, frame.y + 190, "y");
+  near(w.bounds.width, width, "width");
+  near(w.bounds.height, height, "height");
+  assert.equal(
+    await page.evaluate(() => app.workspace.activeLeaf.view === window.testView && testView.editor.getCursor().line),
+    4,
+    "same view",
+  );
+  assert.deepEqual(await tabs(), ["Home.md"]);
+  await closeWindows();
+
+  // narrower, so that there is enough space next to it on the screen
+  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 700, height: 700 }));
+  await wait(500);
+  await open("Long.md");
+  await dragTitle(700 + 100, 250); // the mouse leaves the window
+  const [second] = await windows();
+  near(second.bounds.x, 100 + 700 + 40, "x");
+  assert.equal(await popovers().count(), 0);
+  await closeWindows();
+});
+
+await test("popping out: not inside the frame, not if turned off, but always by command", async () => {
+  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 900, height: 700 }));
+  await wait(500);
+  const { width } = await page.evaluate(() => window.electronWindow.getContentBounds());
+  await open("Long.md");
+  await dragTitle(300, 200);
+  assert.equal(await popovers().count(), 1);
+  await setting({ popOutOnDrag: false });
+  await dragTitle(width - 100, 200);
+  assert.equal(await popovers().count(), 1);
+  const box = await popovers().boundingBox();
+  assert.ok(box.x + box.width <= width, "kept on screen");
+  assert.equal((await windows()).length, 0);
+  await setting({ popOutOnDrag: true });
+  await page.evaluate(async () => {
+    const leaf = app.workspace.createLeafBySplit(window.testLeaf);
+    await leaf.openFile(app.vault.getAbstractFileByPath("Table.base"));
+    app.workspace.setActiveLeaf(window.testLeaf);
+  });
+  await command("convert-active-popover-to-window");
+  await wait(1200);
+  assert.deepEqual((await windows()).map(w => w.files), [["Long.md", "Table.base"]]);
+  assert.equal(await popovers().count(), 0);
+  await closeWindows();
+});
+
+await test("failure to open a window: the popover stays, on screen", async () => {
+  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 900, height: 700 }));
+  await wait(500);
+  const { width } = await page.evaluate(() => window.electronWindow.getContentBounds());
+  await open("Long.md");
+  await page.evaluate(() => {
+    app.workspace.moveLeafToPopout = () => {
+      throw new Error("simulated failure");
+    };
+  });
+  await dragTitle(width - 100, 200);
+  await page.evaluate(() => delete app.workspace.moveLeafToPopout);
+  const box = await popovers().boundingBox();
+  assert.ok(box.x + box.width <= width, JSON.stringify(box));
+  assert.equal(await page.locator(".hover-editor .workspace-leaf").count(), 1);
+});
+
+await test("double click on the title bar: converts to a tab, or minimizes", async () => {
+  await open("Long.md");
+  await page.locator(".hover-editor .popover-title").dblclick();
+  await wait(600);
+  assert.deepEqual(await tabs(), ["Home.md", "*Long.md"]);
+  assert.equal(await popovers().count(), 0);
+  await setting({ titleBarDoubleClick: "minimize" });
+  await open("Long.md");
+  await page.locator(".hover-editor .popover-title").dblclick();
+  await wait(400);
+  assert.equal(await page.locator(".hover-editor.is-minimized").count(), 1);
+  await page.locator(".hover-editor .popover-title").dblclick();
+  await wait(400);
+  assert.equal(await page.locator(".hover-editor.is-minimized").count(), 0);
+  await setting({ titleBarDoubleClick: "tab" });
 });
 
 /** Shown state of the properties of a view: collapsed, expanded or hidden */
