@@ -29,6 +29,7 @@ Obsidian 1.10.6以降が必要です。
 ### 手動インストール
 
 1. [Releases](https://github.com/cozy51/obsidian-hover-editor-enhanced/releases)から`main.js`、`manifest.json`、`styles.css`をダウンロードします。
+   リリースがない場合は、このリポジトリの直下にある同名の3ファイルを使えます。
 2. 保管庫の`.obsidian/plugins/hover-editor-enhanced/`フォルダーに3つのファイルを置きます。
 3. Obsidianを再起動し、「設定 → コミュニティプラグイン」で **Hover Editor Enhanced** を有効にします。
 
@@ -108,7 +109,7 @@ Obsidian 1.10.6以降が必要です。
 ```bash
 pnpm install
 pnpm test        # ユニットテスト
-pnpm build       # 型チェックとビルド（dist/ に出力）
+pnpm build       # 型チェックとビルド（dist/ に出力し、main.js を更新）
 OBSIDIAN_BIN=/path/to/obsidian pnpm test:e2e   # 実際のObsidianを使うテスト（Linux、xvfbが必要）
 ```
 

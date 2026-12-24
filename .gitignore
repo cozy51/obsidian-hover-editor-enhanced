@@ -9,9 +9,7 @@
 node_modules
 package-lock.json
 
-# Don't include the compiled main.js file in the repo.
-# They should be uploaded to GitHub releases instead.
-main.js
+# The compiled /main.js is committed on purpose ("pnpm build" updates it), dist/ is not
 
 # Exclude sourcemaps
 *.map
