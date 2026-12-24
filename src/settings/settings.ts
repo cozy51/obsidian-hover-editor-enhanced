@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Platform, PluginSettingTab, Setting } from "obsidian";
 
 import { disableOriginal, isOriginalEnabled } from "../conflict";
 import { Language, t, TranslationKey } from "../i18n";
@@ -9,6 +9,7 @@ import {
   ColorAppearanceKey,
   DEFAULT_APPEARANCE,
   DEFAULT_SETTINGS,
+  DoubleClickAction,
   HoverEditorSettings,
   InitialPosition,
   MaximizeAction,
@@ -70,6 +71,11 @@ export class SettingTab extends PluginSettingTab {
       },
     );
     this.dropdown(
+      "titleBarDoubleClick",
+      { tab: t("settings.titleBarDoubleClick.tab"), minimize: t("settings.titleBarDoubleClick.minimize") },
+      value => (settings.titleBarDoubleClick = value as DoubleClickAction),
+    );
+    this.dropdown(
       "defaultMode",
       {
         preview: t("settings.defaultMode.preview"),
@@ -112,6 +118,7 @@ export class SettingTab extends PluginSettingTab {
       Object.fromEntries(positions.map(p => [p, t(`settings.initialPosition.${p}` as TranslationKey)])),
       value => (settings.initialPosition = value as InitialPosition),
     );
+    if (Platform.isDesktopApp) this.toggle("popOutOnDrag");
     this.toggle("keepInViewport");
     this.toggle("snapToEdges");
 
@@ -145,7 +152,7 @@ export class SettingTab extends PluginSettingTab {
   }
 
   private dropdown(
-    key: "language" | "maximizeAction" | "defaultMode" | "autoPin" | "initialPosition" | "propertiesDisplay",
+    key: "language" | "maximizeAction" | "defaultMode" | "autoPin" | "initialPosition" | "propertiesDisplay" | "titleBarDoubleClick",
     options: Record<string, string>,
     apply: (value: string) => unknown,
   ) {

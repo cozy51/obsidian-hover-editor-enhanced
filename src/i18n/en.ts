@@ -31,6 +31,7 @@ export const en: Record<keyof typeof ja, string> = {
   "command.convert": "Convert active pane to Hover Editor",
   "command.dock": "Dock active Hover Editor to workspace",
   "command.restore": "Restore active Hover Editor",
+  "command.toWindow": "Convert active Hover Editor to a separate window",
   "command.minimize": "Minimize active Hover Editor",
   "command.snapLeft": "Snap active Hover Editor to left",
   "command.snapRight": "Snap active Hover Editor to right",
@@ -59,6 +60,10 @@ export const en: Record<keyof typeof ja, string> = {
   "settings.maximizeAction.desc": "What clicking the maximize button does. Shift+click does the opposite.",
   "settings.maximizeAction.tab": "Convert to a regular new tab",
   "settings.maximizeAction.maximize": "Maximize the floating window",
+  "settings.titleBarDoubleClick": "Double click on the title bar",
+  "settings.titleBarDoubleClick.desc": "What a double click on the title bar does.",
+  "settings.titleBarDoubleClick.tab": "Convert to a regular new tab",
+  "settings.titleBarDoubleClick.minimize": "Minimize/restore",
   "settings.defaultMode": "Default mode",
   "settings.defaultMode.desc": "View mode used to open notes.",
   "settings.defaultMode.preview": "Reading view",
@@ -111,6 +116,9 @@ export const en: Record<keyof typeof ja, string> = {
   "settings.initialPosition.right": "Right side of the screen",
   "settings.initialPosition.left": "Left side of the screen",
   "settings.initialPosition.last": "Last position",
+  "settings.popOutOnDrag": "Drag out of the frame to open a separate window",
+  "settings.popOutOnDrag.desc":
+    "Dropping a Hover Editor across the edge of the Obsidian window turns it into a separate window at that position. Not if it was snapped by \"Snap to edges\".",
   "settings.keepInViewport": "Keep windows on screen",
   "settings.keepInViewport.desc":
     "Keep the whole Hover Editor inside the screen when it opens, after moving it and when the Obsidian window is resized.",

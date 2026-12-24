@@ -124,6 +124,8 @@ export async function launch({ bin, plugins = [], data = {}, theme, base }) {
   }
   if (!browser) throw new Error("Obsidian did not start; see " + path.join(base, "log.txt"));
   const page = browser.contexts()[0].pages()[0];
+  // Closing a popout window may count as a dialog, which can be gone by the time that Playwright handles it
+  page.context().on("dialog", dialog => dialog.accept().catch(() => {}));
   const errors = [];
   page.on("pageerror", e => errors.push(String(e.stack ?? e).slice(0, 600)));
   page.on("console", m => m.type() === "error" && errors.push(m.text().slice(0, 400)));
