@@ -543,6 +543,26 @@ last one, out of the popover. Scroll the others instead and keep that one in pla
 
 /* end: properties */
 
+/* start: dragging tabs (see src/tabDrag.ts) */
+
+.hee-tab-drag-preview {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--layer-dragged-item);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--interactive-accent);
+  border-radius: var(--radius-m);
+  background-color: hsla(var(--interactive-accent-hsl), 0.2);
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+}
+
+/* end: dragging tabs */
+
 /* start: appearance settings (see src/appearance.ts); the classes are only present on customized popovers */
 
 .popover.hover-editor.hee-custom-background > .popover-content,

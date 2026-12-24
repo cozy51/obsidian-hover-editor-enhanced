@@ -118,7 +118,10 @@ export class SettingTab extends PluginSettingTab {
       Object.fromEntries(positions.map(p => [p, t(`settings.initialPosition.${p}` as TranslationKey)])),
       value => (settings.initialPosition = value as InitialPosition),
     );
-    if (Platform.isDesktopApp) this.toggle("popOutOnDrag");
+    if (Platform.isDesktopApp) {
+      this.toggle("dragTabToConvert");
+      this.toggle("popOutOnDrag");
+    }
     this.toggle("keepInViewport");
     this.toggle("snapToEdges");
 

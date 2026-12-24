@@ -711,6 +711,93 @@ await test("double click on the title bar: converts to a tab, or minimizes", asy
   await setting({ titleBarDoubleClick: "tab" });
 });
 
+/** Drag the tab of a file to a position in the content of its tab group, given as fractions */
+const dragTab = async (title, fx, fy, whileDragging) => {
+  const tab = page.locator(".mod-root:not(.workspace-window) .workspace-tab-header", { hasText: title }).first();
+  const b = await tab.boundingBox();
+  const area = await page.locator(".mod-root .workspace-tab-container").first().boundingBox();
+  const [x, y] = [area.x + area.width * fx, area.y + area.height * fy];
+  await page.mouse.move(b.x + 30, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 40, b.y + b.height / 2 + 15, { steps: 3 });
+  await page.mouse.move(x, y, { steps: 6 });
+  await wait(100);
+  const result = await whileDragging?.();
+  await page.mouse.up();
+  await wait(1200);
+  return { x, y, result };
+};
+const openTab = async file => {
+  await page.evaluate(async file => {
+    const leaf = app.workspace.getLeaf("tab");
+    await leaf.openFile(app.vault.getAbstractFileByPath(file), { state: { mode: "source" } });
+    app.workspace.setActiveLeaf(leaf, { focus: true });
+    window.testLeaf = leaf;
+    window.testView = leaf.view;
+    await sleep(300);
+  }, file);
+};
+const groups = () => page.evaluate(() => document.querySelectorAll(".mod-root .workspace-tabs").length);
+
+await test("dragging a tab down converts it to a Hover Editor there", async () => {
+  await openTab("Long.md");
+  await page.evaluate(() => window.testView.editor.setCursor({ line: 4, ch: 2 }));
+  const preview = page.locator(".hee-tab-drag-preview");
+  const { x, y, result } = await dragTab("Long", 0.4, 0.15, async () => [await preview.count(), await preview.innerText()]);
+  assert.deepEqual(result, [1, "Hover Editorに変換"]);
+  assert.equal(await preview.count(), 0);
+  assert.equal(await popovers().count(), 1);
+  assert.deepEqual(await tabs(), ["Home.md"]);
+  const box = await popovers().boundingBox();
+  assert.ok(Math.abs(box.x - (x - 60)) < 3 && Math.abs(box.y - (y - 14)) < 3, JSON.stringify([box, x, y]));
+  assert.deepEqual(
+    await page.evaluate(() => [
+      window.testLeaf.view === window.testView && window.testView.editor.getCursor().line,
+      !!window.testView.containerEl.closest(".hover-editor"),
+      app.workspace.activeLeaf === window.testLeaf,
+      document.body.classList.contains("is-grabbing"),
+    ]),
+    [4, true, true, false],
+  );
+  await maximize(); // and back again
+  await wait(400);
+  assert.deepEqual(await tabs(), ["Home.md", "*Long.md"]);
+});
+
+await test("dragging an inactive tab, and the only tab", async () => {
+  await openTab("Long.md");
+  await dragTab("Home", 0.5, 0.5);
+  assert.equal(await popovers().count(), 1);
+  assert.deepEqual(await tabs(), ["Long.md"]);
+  await dragTab("Long", 0.05, 0.2);
+  assert.equal(await popovers().count(), 2);
+  assert.deepEqual(await tabs(), ["empty"]);
+});
+
+await test("dragging tabs: splitting and reordering still work, and it can be turned off", async () => {
+  await openTab("Long.md");
+  await dragTab("Long", 0.5, 0.95);
+  assert.equal(await popovers().count(), 0);
+  assert.equal(await groups(), 2, "split down");
+  await page.evaluate(() => window.testLeaf.detach());
+  await wait(300);
+  await openTab("Long.md");
+  await dragTab("Long", 0.97, 0.6);
+  assert.equal(await popovers().count(), 0);
+  assert.equal(await groups(), 2, "split right");
+  await page.evaluate(() => window.testLeaf.detach());
+  await wait(300);
+  await openTab("Long.md");
+  await dragTab("Long", 0.01, -0.03);
+  assert.equal(await popovers().count(), 0);
+  assert.deepEqual(await tabs(), ["*Long.md", "Home.md"], "reordered");
+  await setting({ dragTabToConvert: false });
+  await dragTab("Long", 0.5, 0.4);
+  assert.equal(await popovers().count(), 0);
+  assert.equal((await tabs()).length, 2);
+  await setting({ dragTabToConvert: true });
+});
+
 /** Shown state of the properties of a view: collapsed, expanded or hidden */
 const properties = (view = "window.testView") =>
   page.evaluate(view => {

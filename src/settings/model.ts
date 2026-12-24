@@ -29,6 +29,7 @@ export interface HoverEditorSettings {
   maximizeAction: MaximizeAction;
   titleBarDoubleClick: DoubleClickAction;
   popOutOnDrag: boolean;
+  dragTabToConvert: boolean;
   propertiesDisplay: PropertiesDisplay;
   initialPosition: InitialPosition;
   rememberSize: boolean;
@@ -69,6 +70,7 @@ export const DEFAULT_SETTINGS: Readonly<HoverEditorSettings> = {
   maximizeAction: "tab",
   titleBarDoubleClick: "tab",
   popOutOnDrag: true,
+  dragTabToConvert: true,
   propertiesDisplay: "collapsed",
   initialPosition: "mouse",
   rememberSize: false,

@@ -42,7 +42,7 @@ import { applyAppearance } from "./appearance";
 import { t } from "./i18n";
 import { PropertiesDisplay, resolveMaximizeAction } from "./settings/model";
 import { displaysOnScreen, frameOnScreen, pageToScreen } from "./popout";
-import { cascade, clampRect, crossesFrame, initialPoint, Rect, tileRects, TileDirection } from "./utils/geometry";
+import { cascade, clampRect, crossesFrame, initialPoint, Point, Rect, tileRects, TileDirection } from "./utils/geometry";
 import type { SizeKind } from "./windowStore";
 import { app, defer } from "@ophidian/core";
 
@@ -219,6 +219,9 @@ export class HoverEditor extends nosuper(HoverPopover) {
     }
     return false;
   }
+
+  /** Where to open, instead of the position in the settings */
+  openAt?: Point;
 
   /** See src/properties.ts */
   propertiesDisplay: PropertiesDisplay;
@@ -469,6 +472,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
   }
 
   applyInitialPosition() {
+    if (this.openAt) return this.setRect(this.openAt);
     const { settings, windowStore } = this.plugin;
     const size = { width: this.hoverEl.offsetWidth, height: this.hoverEl.offsetHeight };
     const bounds = this.viewportBounds();
