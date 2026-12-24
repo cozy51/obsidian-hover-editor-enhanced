@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "build": "tsc --noEmit && node esbuild.config.mjs production && node -e \"fs.copyFileSync('dist/main.js', 'main.js')\"",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
     "prettier": "prettier --write 'src/**/*.+(ts|tsx|json|html|css)' 'styles.css'",
