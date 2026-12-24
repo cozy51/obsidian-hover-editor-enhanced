@@ -126,6 +126,10 @@ Obsidian 1.10.6以降が必要です。
 
 記憶したサイズと位置は、デバイスごとに保存されます（同期されません）。
 
+## 他のプラグインとの連携
+
+- **[2Hop Links Enhanced](https://github.com/cozy51/obsidian-2hop-links-enhanced)**: 関連ノートを画面の上部・下部に表示している場合、Hover Editorを開いても関連ノートは元のノートに表示したままにします。Hover Editor内のノートの関連ノートは、タブに変換すると表示されます。
+
 ## 注意事項
 
 - このプラグインは、オリジナル版と同じくObsidianの非公開APIを使用しています。Obsidianの更新により動作しなくなる可能性があります。一部のAPIが使えない場合は、その機能だけを停止して通知します。
@@ -158,6 +162,7 @@ OBSIDIAN_BIN=/path/to/obsidian pnpm test:e2e   # 実際のObsidianを使うテ�
 | `src/popout.ts` | 別ウィンドウへの変換 |
 | `src/tabDrag.ts` | タブのドラッグによる変換 |
 | `src/tabOrigin.ts` | 元のタブの位置の記憶 |
+| `src/twohop.ts` | 2Hop Links Enhancedとの連携 |
 | `src/properties.ts` | プロパティの初期表示（非公開API） |
 | `src/popover.ts` | フローティングウィンドウ本体 |
 | `src/main.ts` | コマンド、メニュー、Obsidianへのパッチ（非公開API） |

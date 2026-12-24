@@ -44,6 +44,7 @@ import { installStyleSettings, removeStyleSettings } from "./styleSettings";
 import { originOf, patchOrigin, rememberOrigin } from "./tabOrigin";
 import { patchTabDrag } from "./tabDrag";
 import { snapActivePopover, restoreActivePopover, minimizeActivePopover } from "./utils/measure";
+import { patchTwohop } from "./twohop";
 import { captureScroll } from "./viewState";
 import { WindowStore } from "./windowStore";
 import { Scope } from "@interactjs/types";
@@ -131,6 +132,7 @@ export default class HoverEditorPlugin extends Plugin {
       if (this.failedPatches.length)
         new Notice(t("notice.partial", { features: this.failedPatches.join(", ") }), 10000);
       this.checkConflict();
+      this.patchOtherPlugins();
       this.registerEvent(this.app.workspace.on("layout-change", () => this.checkConflict()));
       const timer = window.setTimeout(() => {
         // workaround to ensure our plugin shows up properly within Style Settings
@@ -181,6 +183,11 @@ export default class HoverEditorPlugin extends Plugin {
 
   get activePopovers(): HoverEditor[] {
     return HoverEditor.activePopovers();
+  }
+
+  /** Also called whenever a popover is created, as other plugins may be enabled at any time */
+  patchOtherPlugins() {
+    patchTwohop(this.app, leaf => !!leaf && !!HoverEditor.forLeaf(leaf), uninstall => this.register(uninstall));
   }
 
   patchWorkspaceLeaf() {

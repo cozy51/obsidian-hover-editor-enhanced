@@ -289,6 +289,7 @@ export class HoverEditor extends nosuper(HoverPopover) {
     this.updateControls();
     applyAppearance(this.hoverEl, this.plugin.settings.appearance);
     this.propertiesDisplay = this.plugin.settings.propertiesDisplay;
+    this.plugin.patchOtherPlugins();
     this.hoverEl.dataset.heeProperties = this.propertiesDisplay;
     if (["collapsed", "expanded"].includes(this.propertiesDisplay))
       this.hoverEl.toggleClass("hee-show-properties", app.vault.getConfig("propertiesInDocument") === "hidden");
