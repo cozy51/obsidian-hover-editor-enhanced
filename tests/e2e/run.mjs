@@ -586,6 +586,143 @@ await test("closed and converted popovers are garbage collected", async () => {
   assert.ok(alive.filter(Boolean).length <= 1, alive.join());
 });
 
+/** Shown state of the properties of a view: collapsed, expanded or hidden */
+const properties = (view = "window.testView") =>
+  page.evaluate(view => {
+    const el = eval(view).metadataEditor.containerEl;
+    if (!el.isConnected || !el.offsetHeight) return "hidden";
+    if (!el.querySelector(".metadata-properties-title").offsetHeight) return "no heading";
+    return el.querySelector(".metadata-property")?.offsetHeight ? "expanded" : "collapsed";
+  }, view);
+const activeView = "app.workspace.activeLeaf.view";
+const clickHeading = () => page.locator(".hover-editor .metadata-properties-heading:visible").first().click();
+const propsFile = () => fs.readFileSync(path.join(session.vault, "Props.md"), "utf8");
+const stored = () => page.evaluate(() => app.loadLocalStorage("note-fold-Props.md"));
+const toggleMode = async () => {
+  await page.evaluate(() => window.testView.setMode(window.testView.modes[window.testView.getMode() === "preview" ? "source" : "preview"]));
+  await wait(300);
+};
+
+for (const mode of ["preview", "source"]) {
+  await test(`properties (${mode}): collapsed at first, stay as the user leaves them, tabs are unaffected`, async () => {
+    const before = propsFile();
+    const config = await page.evaluate(() => app.vault.getConfig("propertiesInDocument"));
+    await open("Props.md", { state: { mode } });
+    assert.equal(await properties(), "collapsed");
+    await toggleMode();
+    assert.equal(await properties(), "collapsed", "after changing the mode");
+    await toggleMode();
+    await clickHeading();
+    await wait(400);
+    assert.equal(await properties(), "expanded", "after a click");
+    await toggleMode();
+    assert.equal(await properties(), "expanded", "after a click and changing the mode");
+    await toggleMode();
+    await page.evaluate(() => window.testLeaf.openFile(app.vault.getAbstractFileByPath("Props2.md")));
+    await wait(500);
+    assert.equal(await properties(), "expanded", "another note in the same window");
+    await page.evaluate(() => window.testLeaf.openFile(app.vault.getAbstractFileByPath("Props.md")));
+    await wait(500);
+    await clickHeading();
+    await wait(800);
+    assert.equal(await properties(), "collapsed", "after another click");
+    assert.equal(await stored(), null, "not stored for tabs");
+    await maximize();
+    await wait(500);
+    assert.equal(await properties(activeView), "expanded", "in a tab");
+    await open("Props.md", { state: { mode } });
+    assert.equal(await properties(), "collapsed", "in a new window");
+    assert.equal(propsFile(), before);
+    assert.equal(await page.evaluate(() => app.vault.getConfig("propertiesInDocument")), config);
+  });
+}
+
+await test("properties: the state of a tab survives a visit to a Hover Editor", async () => {
+  await setting({ propertiesDisplay: "expanded" });
+  await page.evaluate(async () => {
+    const leaf = app.workspace.getLeaf("tab");
+    await leaf.openFile(app.vault.getAbstractFileByPath("Props.md"), { state: { mode: "source" } });
+    app.workspace.setActiveLeaf(leaf, { focus: true });
+    leaf.view.metadataEditor.setCollapse(true);
+    window.testLeaf = leaf;
+    window.testView = leaf.view;
+    await sleep(700);
+  });
+  assert.equal(await properties(), "collapsed");
+  const before = await stored();
+  assert.equal(before.folds[0].from, 0);
+  await command("convert-active-pane-to-popover");
+  await wait(700);
+  assert.equal(await page.evaluate(() => !!window.testView.containerEl.closest(".hover-editor")), true);
+  assert.equal(await properties(), "expanded", "in the popover");
+  await toggleMode();
+  assert.equal(await properties(), "expanded");
+  await toggleMode();
+  await maximize();
+  await wait(700);
+  assert.equal(await properties(), "collapsed", "back in a tab");
+  assert.deepEqual(await stored(), before);
+  assert.deepEqual(await page.evaluate(() => ["editMode", "previewMode"].map(m => Object.hasOwn(testView[m], "getFoldInfo"))), [false, false]);
+  await page.evaluate(() => window.testView.metadataEditor.toggleCollapse()); // tabs can save again
+  await wait(300);
+  assert.equal(await stored(), null);
+  await setting({ propertiesDisplay: "collapsed" });
+});
+
+await test("properties: closing a window keeps heading folds and doesn't store collapsed properties", async () => {
+  await open("Props.md", { state: { mode: "source" } });
+  await page.evaluate(() => {
+    const { editor } = window.testView;
+    editor.setCursor({ line: 11, ch: 0 });
+    editor.exec("toggleFold");
+  });
+  await wait(700);
+  await page.evaluate(() => window.testLeaf.detach());
+  await wait(500);
+  assert.deepEqual((await stored()).folds.map(f => f.from), [11]);
+  await page.evaluate(() => app.saveLocalStorage("note-fold-Props.md", null));
+});
+
+await test("properties: hidden, and following Obsidian", async () => {
+  await setting({ propertiesDisplay: "hidden" });
+  await open("Props.md", { state: { mode: "source" } });
+  assert.equal(await properties(), "hidden");
+  await toggleMode();
+  assert.equal(await properties(), "hidden");
+  await maximize();
+  await wait(500);
+  assert.equal(await properties(activeView), "expanded", "in a tab");
+  await setting({ propertiesDisplay: "obsidian" });
+  await open("Props.md", { state: { mode: "source" } });
+  assert.equal(await properties(), "expanded");
+  await setting({ propertiesDisplay: "collapsed" });
+});
+
+await test("properties: collapsed even if Obsidian hides them in tabs", async () => {
+  await page.evaluate(() => app.vault.setConfig("propertiesInDocument", "hidden"));
+  for (const mode of ["preview", "source"]) {
+    await open("Props.md", { state: { mode } });
+    assert.equal(await properties(), "collapsed", mode);
+    await clickHeading();
+    await wait(400);
+    assert.equal(await properties(), "expanded", mode);
+    await maximize();
+    await wait(500);
+    assert.equal(await properties(activeView), "hidden", mode + " in a tab");
+  }
+  await page.evaluate(() => app.vault.setConfig("propertiesInDocument", "visible"));
+  await wait(2500); // Obsidian saves it with a delay; the restart test must not quit in the middle of that
+});
+
+await test("properties: collapsed in a hover preview", async () => {
+  await page.evaluate(() => app.workspace.activeLeaf.openFile(app.vault.getAbstractFileByPath("Props.md"), { state: { mode: "preview" } }));
+  await wait(400);
+  await hover("Props2");
+  await page.evaluate(() => void (window.testView = app.plugins.plugins["hover-editor-enhanced"].activePopovers[0].leaves()[0].view));
+  assert.equal(await properties(), "collapsed");
+  assert.equal(await properties("(() => { let v; app.workspace.iterateRootLeaves(l => { if (l.view.file?.path === 'Props.md') v = l.view; }); return v; })()"), "expanded", "the tab");
+});
+
 await test("disable: removes popovers, patches and styles", async () => {
   await open("Long.md");
   const left = await page.evaluate(async id => {

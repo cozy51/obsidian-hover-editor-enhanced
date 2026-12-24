@@ -29,6 +29,27 @@ try {
     document.body.classList.add("minimal-focus-mode"); // hides view headers with Minimal
     await sleep(500);
   });
+  // the "Properties" heading has to stay visible and usable
+  for (const mode of ["preview", "source"]) {
+    await page.evaluate(async mode => {
+      const plugin = app.plugins.plugins["hover-editor-enhanced"];
+      const leaf = plugin.spawnPopover();
+      await leaf.openFile(app.vault.getAbstractFileByPath("Props.md"), { state: { mode } });
+      window.testLeaf = leaf;
+    }, mode);
+    await page.waitForTimeout(900);
+    const heading = page.locator(".hover-editor .metadata-properties-heading:visible");
+    const rows = page.locator(".hover-editor .metadata-property:visible");
+    assert.equal(await heading.count(), 1, "heading");
+    assert.equal(await rows.count(), 0, "collapsed");
+    await page.screenshot({ path: `${base}/properties-${mode}.png` });
+    await heading.click();
+    await page.waitForTimeout(400);
+    assert.equal(await rows.count(), 2, "expanded");
+    await page.evaluate(() => window.testLeaf.detach());
+    await page.waitForTimeout(400);
+    console.log(`ok   properties (${mode})`);
+  }
   for (const file of ["Long", "Doc.pdf", "Table.base", "Board.canvas", "Pic.png"]) {
     await page.mouse.move(5, 5);
     await page.evaluate(() => app.workspace.iterateRootLeaves(l => {

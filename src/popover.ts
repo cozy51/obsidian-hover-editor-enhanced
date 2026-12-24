@@ -39,7 +39,7 @@ import {
 import { isA } from "./utils/misc";
 import { applyAppearance } from "./appearance";
 import { t } from "./i18n";
-import { resolveMaximizeAction } from "./settings/model";
+import { PropertiesDisplay, resolveMaximizeAction } from "./settings/model";
 import { cascade, clampRect, initialPoint, Rect, tileRects, TileDirection } from "./utils/geometry";
 import type { SizeKind } from "./windowStore";
 import { app, defer } from "@ophidian/core";
@@ -213,6 +213,10 @@ export class HoverEditor extends nosuper(HoverPopover) {
     return false;
   }
 
+  /** See src/properties.ts */
+  propertiesDisplay: PropertiesDisplay;
+  propertiesCollapsed?: boolean;
+
   hoverEl: HTMLElement = this.document.defaultView!.createDiv({
     cls: "popover hover-popover",
     attr: { id: "he" + this.id },
@@ -274,6 +278,10 @@ export class HoverEditor extends nosuper(HoverPopover) {
     this.titleEl.prepend(this.pinEl);
     this.updateControls();
     applyAppearance(this.hoverEl, this.plugin.settings.appearance);
+    this.propertiesDisplay = this.plugin.settings.propertiesDisplay;
+    this.hoverEl.dataset.heeProperties = this.propertiesDisplay;
+    if (["collapsed", "expanded"].includes(this.propertiesDisplay))
+      this.hoverEl.toggleClass("hee-show-properties", app.vault.getConfig("propertiesInDocument") === "hidden");
     pinEl.onclick = () => {
       this.togglePin();
     };
