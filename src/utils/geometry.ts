@@ -29,16 +29,6 @@ export function clampRect(rect: Rect, bounds: Rect): Rect {
   };
 }
 
-/** How far (in screen pixels) a window has to stick out of the frame before it is worth a window of its own */
-const POP_OUT_THRESHOLD = 60;
-
-function overlap(a: Rect, b: Rect): Size {
-  return {
-    width: Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left),
-    height: Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top),
-  };
-}
-
 /** Convert from the coordinates of a page to those of the screen. `frame` is the position of the page on the screen. */
 export function toScreen(rect: Rect, frame: Point, zoom: number): Rect {
   return {
@@ -47,27 +37,6 @@ export function toScreen(rect: Rect, frame: Point, zoom: number): Rect {
     width: Math.round(rect.width * zoom),
     height: Math.round(rect.height * zoom),
   };
-}
-
-/**
- * Whether `rect` crosses the edge of `frame` in a way that can be seen: a part outside of the frame has to be on one of
- * the `displays`, which isn't the case at the edges of e.g. a maximized window on the only display.
- */
-export function crossesFrame(rect: Rect, frame: Rect, displays: Rect[]): boolean {
-  const right = frame.left + frame.width;
-  const bottom = frame.top + frame.height;
-  const outside: Rect[] = [
-    { ...rect, width: Math.min(rect.width, frame.left - rect.left) },
-    { ...rect, height: Math.min(rect.height, frame.top - rect.top) },
-    { ...rect, left: Math.max(rect.left, right), width: Math.min(rect.width, rect.left + rect.width - right) },
-    { ...rect, top: Math.max(rect.top, bottom), height: Math.min(rect.height, rect.top + rect.height - bottom) },
-  ];
-  return outside.some(part =>
-    displays.some(display => {
-      const { width, height } = overlap(part, display);
-      return width >= POP_OUT_THRESHOLD && height >= POP_OUT_THRESHOLD;
-    }),
-  );
 }
 
 /** Distance to the tab bar, so that reordering tabs with an unsteady hand doesn't convert them */

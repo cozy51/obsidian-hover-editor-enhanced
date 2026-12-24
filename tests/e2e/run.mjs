@@ -611,25 +611,35 @@ const closeWindows = async () => {
   await wait(500);
 };
 
-await test("dragging across the edge of the frame opens a separate window there", async () => {
-  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 900, height: 700 }));
+const popOut = async () => {
+  await page.locator(".hover-editor .mod-pop-out").click();
+  await wait(1200);
+};
+const mainBounds = async (width = 900) => {
+  await page.evaluate(width => window.electronWindow.setBounds({ x: 100, y: 50, width, height: 700 }), width);
   await wait(500);
-  const frame = await page.evaluate(() => window.electronWindow.getContentBounds());
+  return page.evaluate(() => window.electronWindow.getContentBounds());
+};
+
+await test("the button on the title bar opens a separate window at the same place", async () => {
+  const frame = await mainBounds();
   await open("Long.md", { state: { mode: "source" } });
   await page.evaluate(() => {
     app.plugins.plugins["hover-editor-enhanced"].activePopovers[0].setRect({ left: 200, top: 150 });
     window.testView.editor.setCursor({ line: 4, ch: 2 });
   });
+  assert.equal(await page.locator(".hover-editor .mod-pop-out").getAttribute("aria-label"), "独立したウィンドウにする");
+  assert.ok(await page.locator(".hover-editor .mod-pop-out svg").isVisible(), "icon");
   const { width, height } = await popovers().boundingBox();
-  await dragTitle(frame.width - 120, 200); // the mouse stays inside
+  await popOut();
   assert.equal(await popovers().count(), 0);
   const [w, ...others] = await windows();
   assert.equal(others.length, 0);
   assert.deepEqual(w.files, ["Long.md"]);
   assert.equal(w.child, true, "stays above the main window");
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 40, `${what}: ${a}, expected ${b}`);
-  near(w.bounds.x, frame.x + frame.width - 180, "x");
-  near(w.bounds.y, frame.y + 190, "y");
+  near(w.bounds.x, frame.x + 200, "x");
+  near(w.bounds.y, frame.y + 150, "y");
   near(w.bounds.width, width, "width");
   near(w.bounds.height, height, "height");
   assert.equal(
@@ -639,58 +649,55 @@ await test("dragging across the edge of the frame opens a separate window there"
   );
   assert.deepEqual(await tabs(), ["Home.md"]);
   await closeWindows();
-
-  // narrower, so that there is enough space next to it on the screen
-  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 700, height: 700 }));
-  await wait(500);
-  await open("Long.md");
-  await dragTitle(700 + 100, 250); // the mouse leaves the window
-  const [second] = await windows();
-  near(second.bounds.x, 100 + 700 + 40, "x");
-  assert.equal(await popovers().count(), 0);
-  await closeWindows();
 });
 
-await test("popping out: not inside the frame, not if turned off, but always by command", async () => {
-  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 900, height: 700 }));
-  await wait(500);
-  const { width } = await page.evaluate(() => window.electronWindow.getContentBounds());
+await test("the button: minimized, and with several views", async () => {
+  await mainBounds();
   await open("Long.md");
-  await dragTitle(300, 200);
-  assert.equal(await popovers().count(), 1);
-  await setting({ popOutOnDrag: false });
-  await dragTitle(width - 100, 200);
-  assert.equal(await popovers().count(), 1);
-  const box = await popovers().boundingBox();
-  assert.ok(box.x + box.width <= width, "kept on screen");
-  assert.equal((await windows()).length, 0);
-  await setting({ popOutOnDrag: true });
+  const { height } = await popovers().boundingBox();
+  await page.locator(".hover-editor .mod-minimize").click();
+  await wait(300);
+  await popOut();
+  const [w] = await windows();
+  assert.ok(Math.abs(w.bounds.height - height) <= 40, `full height: ${w.bounds.height}, expected ${height}`);
+  await closeWindows();
+
+  await open("Long.md");
   await page.evaluate(async () => {
     const leaf = app.workspace.createLeafBySplit(window.testLeaf);
     await leaf.openFile(app.vault.getAbstractFileByPath("Table.base"));
     app.workspace.setActiveLeaf(window.testLeaf);
   });
-  await command("convert-active-popover-to-window");
-  await wait(1200);
+  await popOut();
   assert.deepEqual((await windows()).map(w => w.files), [["Long.md", "Table.base"]]);
   assert.equal(await popovers().count(), 0);
   await closeWindows();
 });
 
-await test("failure to open a window: the popover stays, on screen", async () => {
-  await page.evaluate(() => window.electronWindow.setBounds({ x: 100, y: 50, width: 900, height: 700 }));
-  await wait(500);
-  const { width } = await page.evaluate(() => window.electronWindow.getContentBounds());
+await test("dragging never opens a separate window", async () => {
+  // narrow, so that there is enough space next to it on the screen
+  const { width } = await mainBounds(700);
+  await open("Long.md");
+  await setting({ popOutOnDrag: true }); // saved by an earlier version
+  for (const x of [300, width - 100, width + 100]) {
+    await dragTitle(x, 200);
+    assert.equal(await popovers().count(), 1, String(x));
+    assert.equal((await windows()).length, 0, String(x));
+    const box = await popovers().boundingBox();
+    assert.ok(box.x + box.width <= width, `kept on screen: ${JSON.stringify(box)}`);
+  }
+});
+
+await test("failure to open a window: the popover stays", async () => {
   await open("Long.md");
   await page.evaluate(() => {
     app.workspace.moveLeafToPopout = () => {
       throw new Error("simulated failure");
     };
   });
-  await dragTitle(width - 100, 200);
+  await popOut();
   await page.evaluate(() => delete app.workspace.moveLeafToPopout);
-  const box = await popovers().boundingBox();
-  assert.ok(box.x + box.width <= width, JSON.stringify(box));
+  assert.equal(await popovers().count(), 1);
   assert.equal(await page.locator(".hover-editor .workspace-leaf").count(), 1);
 });
 
