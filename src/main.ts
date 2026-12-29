@@ -17,8 +17,6 @@ import {
   Plugin,
   PopoverState,
   requireApiVersion,
-  setIcon,
-  setTooltip,
   TAbstractFile,
   TFile,
   View,
@@ -35,6 +33,7 @@ import { HoverEditorParent, HoverEditor, isHoverLeaf, setMouseCoords } from "./p
 import { applyAppearance } from "./appearance";
 import { isOriginalEnabled, readOriginalSettings, showConflictNotice } from "./conflict";
 import { Language, setLanguage, t, TranslationKey } from "./i18n";
+import { patchFileExplorer } from "./fileExplorer";
 import { currentLeafIn, parentOf, transferLeaf } from "./leafTransfer";
 import { openInWindow, pageToScreen } from "./popout";
 import { patchProperties, syncProperties } from "./properties";
@@ -112,6 +111,9 @@ export default class HoverEditorPlugin extends Plugin {
     this.tryPatch("tab origin", () => this.register(patchOrigin()));
     this.tryPatch("tab drag", () => this.register(patchTabDrag(this)));
     this.tryPatch("leaf", () => this.patchWorkspaceLeaf());
+    this.tryPatch("file explorer", () =>
+      this.register(patchFileExplorer(this.app, leaf => !!leaf && !!HoverEditor.forLeaf(leaf))),
+    );
     this.tryPatch("view menu", () => this.patchItemView());
     this.tryPatch("menu", () => this.patchMenu());
     this.tryPatch("embeds", () => this.patchMarkdownPreviewRenderer());
@@ -352,23 +354,6 @@ export default class HoverEditorPlugin extends Plugin {
       },
     });
     this.register(uninstaller);
-
-    // Restore pre-1.6 view header icons so you can drag hover editor leaves back to the workspace
-    this.register(around(ItemView.prototype, {
-      load(old) {
-        return function(this: View) {
-          if (!this.iconEl) {
-            const iconEl = this.iconEl = this.headerEl.createDiv("clickable-icon view-header-icon")
-            this.headerEl.prepend(iconEl)
-            iconEl.draggable = true
-            iconEl.addEventListener("dragstart", e => { this.app.workspace.onDragLeaf(e, this.leaf) })
-            setIcon(iconEl, this.getIcon())
-            setTooltip(iconEl, t("tooltip.drag"))
-          }
-          return old.call(this)
-        }
-      }
-    }))
   }
 
   /**

@@ -16,7 +16,6 @@ export const en: Record<keyof typeof ja, string> = {
   "tooltip.maximize": "Maximize (Shift+click to convert to new tab)",
   "tooltip.restore": "Restore size (Shift+click to convert to new tab)",
   "tooltip.close": "Close",
-  "tooltip.drag": "Drag to rearrange",
   "tooltip.openExternal": "Open in default app",
   "switcher.open": "to open in new Hover Editor",
   "view.createFile": "{name} is not yet created. Click to create.",

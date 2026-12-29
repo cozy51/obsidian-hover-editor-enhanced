@@ -1013,6 +1013,56 @@ await test("properties: collapsed in a hover preview", async () => {
   assert.equal(await properties("(() => { let v; app.workspace.iterateRootLeaves(l => { if (l.view.file?.path === 'Props.md') v = l.view; }); return v; })()"), "expanded", "the tab");
 });
 
+await test("file explorer: keeps the note of the tab selected while a popover is active", async () => {
+  await page.evaluate(async () => {
+    const leaf = app.workspace.getLeavesOfType("file-explorer")[0];
+    await app.workspace.revealLeaf(leaf);
+    await leaf.loadIfDeferred?.();
+    window.explorerLog = [];
+    window.explorerObserver = new MutationObserver(records =>
+      records.forEach(({ target }) => {
+        if (target.matches(".is-active[data-path]")) window.explorerLog.push(target.dataset.path);
+      }),
+    );
+    let last;
+    app.workspace.iterateRootLeaves(l => void (last = l));
+    app.workspace.setActiveLeaf(last, { focus: true });
+    await sleep(300);
+    window.explorerObserver.observe(leaf.view.containerEl, { subtree: true, attributeFilter: ["class"] });
+  });
+  const selected = () => page.locator(".nav-file-title.is-active").evaluateAll(els => els.map(el => el.dataset.path));
+  const changes = () => page.evaluate(() => window.explorerLog.filter(path => path !== "Home.md"));
+  assert.deepEqual(await selected(), ["Home.md"]);
+  await hover("Long");
+  assert.equal(await page.evaluate(() => app.workspace.getActiveFile().path), "Long.md", "the popover is active");
+  assert.deepEqual(await selected(), ["Home.md"], "open");
+  await popovers().locator(".view-content").click();
+  await wait(300);
+  assert.deepEqual(await selected(), ["Home.md"], "working in the popover");
+  await page.evaluate(id => app.plugins.plugins[id].activePopovers.forEach(he => he.hide()), ID);
+  await wait(400);
+  assert.deepEqual(await selected(), ["Home.md"], "closed");
+  assert.deepEqual(await changes(), [], "no flicker");
+  await open("Long.md");
+  await maximize();
+  await wait(400);
+  assert.deepEqual(await selected(), ["Long.md"], "converted to a tab");
+  await page.locator('.nav-file-title[data-path="Props.md"]').click();
+  await wait(400);
+  assert.deepEqual(await selected(), ["Props.md"], "regular tabs");
+  await open("Long.md");
+  assert.deepEqual(await selected(), ["Props.md"]);
+  await page.locator('.nav-file-title[data-path="Long.md"]').click();
+  await wait(400);
+  assert.deepEqual(await selected(), ["Long.md"], "opened from the file explorer while it is in a popover");
+  await page.evaluate(() => window.explorerObserver.disconnect());
+});
+
+await test("view header: no extra icon", async () => {
+  await open("Long.md");
+  assert.equal(await popovers().locator(".view-header-icon").count(), 0);
+});
+
 await test("disable: removes popovers, patches and styles", async () => {
   await open("Long.md");
   const left = await page.evaluate(async id => {
