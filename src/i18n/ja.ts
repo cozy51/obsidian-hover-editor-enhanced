@@ -14,7 +14,6 @@ export const ja = {
   "tooltip.maximize": "最大化（Shift＋クリックで新規タブに変換）",
   "tooltip.restore": "元のサイズに戻す（Shift＋クリックで新規タブに変換）",
   "tooltip.close": "閉じる",
-  "tooltip.drag": "ドラッグして移動",
   "tooltip.openExternal": "既定のアプリで開く",
   "switcher.open": "新しいHover Editorで開く",
   "view.createFile": "「{name}」はまだ作成されていません。クリックして作成します。",
