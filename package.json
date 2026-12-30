@@ -1,6 +1,6 @@
 {
   "name": "obsidian-hover-editor-enhanced",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Floating, tab-convertible editors for Obsidian page previews (fork of Hover Editor)",
   "main": "main.js",
   "packageManager": "pnpm@7.33.6",
