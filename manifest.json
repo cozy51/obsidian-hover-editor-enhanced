@@ -1,7 +1,7 @@
 {
   "id": "hover-editor-enhanced",
   "name": "Hover Editor Enhanced",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minAppVersion": "1.10.6",
   "description": "Turn page previews into floating editors that convert to regular tabs with one click. Japanese/English fork of Hover Editor.",
   "author": "cozy51 (based on Hover Editor by NothingIsLost)",

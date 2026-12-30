@@ -1,8 +1,10 @@
 name: Release
 
-# Push a tag that equals the version in manifest.json (e.g. 1.0.0, without a "v") to publish a release
+# BRAT installs and updates the plugin from GitHub releases. A push to main publishes a release (and its tag) when
+# manifest.json has a version that isn't released yet. Pushing a tag that equals the version (without a "v") works too.
 on:
   push:
+    branches: [main]
     tags:
       - "[0-9]*"
 
@@ -11,9 +13,38 @@ permissions: # contents: create the release; the others: build provenance
   id-token: write
   attestations: write
 
+concurrency: release
+
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      released: ${{ steps.version.outputs.released }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF -- "$version" <<< "$released"; then
+            echo "::notice::$version is already released. Update the version to publish a new release."
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: check
+    if: needs.check.outputs.released == 'false' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4 # version: "packageManager" in package.json
@@ -21,14 +52,13 @@ jobs:
         with:
           node-version: 20
           cache: pnpm
-      - name: Check that the tag matches the version
+      - name: Check the version
         run: |
-          version=$(node -p "require('./manifest.json').version")
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json ($version)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest.json ($VERSION)"
             exit 1
           fi
-          node -e "if (!(process.argv[1] in require('./versions.json'))) throw new Error('add the version to versions.json')" "$version"
+          node -e "if (!(process.argv[1] in require('./versions.json'))) throw new Error('add the version to versions.json')" "$VERSION"
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
@@ -42,5 +72,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" dist/main.js dist/manifest.json dist/styles.css
-          --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release create "$VERSION" dist/main.js dist/manifest.json dist/styles.css
+          --title "$VERSION" --generate-notes --target "$GITHUB_SHA"

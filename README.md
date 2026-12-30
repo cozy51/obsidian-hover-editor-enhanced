@@ -42,6 +42,8 @@ Obsidian 1.10.6以降が必要です。
 
 [BRAT](https://github.com/TfTHacker/obsidian42-brat)で`cozy51/obsidian-hover-editor-enhanced`を追加します。
 
+新しいバージョンがリリースされると、BRATのコマンド「Check for updates to all beta plugins and UPDATE」（またはBRATの設定の起動時自動更新）で更新できます。BRATで追加するときにバージョンを固定した場合は更新されないため、「Latest version」を選んでください。
+
 ### オリジナル版から移行する場合
 
 **オリジナル版のHover Editorは無効にしてください。** 両方を有効にすると動作が競合するため、警告を表示します。警告のボタンから無効にできます。
@@ -170,7 +172,7 @@ OBSIDIAN_BIN=/path/to/obsidian pnpm test:e2e   # 実際のObsidianを使うテ�
 | `src/i18n/` | すべての翻訳文字列 |
 | `src/settings/` | 設定のデータ構造と設定画面 |
 
-リリースするには、`manifest.json`と`versions.json`のバージョンを更新し、同じ名前のタグ（例: `1.0.0`、先頭の`v`なし）をプッシュします。GitHub Actionsが`main.js`、`manifest.json`、`styles.css`を添付したリリースを作成します。
+リリースするには、`manifest.json`、`versions.json`、`package.json`のバージョンを更新して`main`にマージします。未リリースのバージョンであれば、GitHub Actionsが同じ名前のタグ（例: `1.1.0`、先頭の`v`なし）と、`main.js`、`manifest.json`、`styles.css`を添付したリリースを作成します。バージョンを更新しないマージではリリースされず、BRATにも更新は届きません。
 
 ## フォーク元とライセンス
 
